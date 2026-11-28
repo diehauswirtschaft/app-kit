@@ -70,9 +70,25 @@ nicht den aktuellen Pfad.
 ```
 
 Übergib in SvelteKit `page.url.pathname` aus `$app/state`. Das Profilmenü
-verlinkt auch `/profil` und sendet einen POST an `/auth/logout`. Das Formular
-enthält kein CSRF-Token. Stelle beide Routen bereit und setze den serverseitigen
-CSRF-Schutz deiner App für die Abmeldung durch.
+verlinkt standardmäßig `/profil` und sendet einen POST an `/auth/logout`. Stelle
+beide Routen bereit und setze den serverseitigen CSRF-Schutz deiner App für die
+Abmeldung durch.
+
+Mit `profileHref={null}` blendest du den Link „Mein Profil“ aus. Mit
+`logoutAction` und `logoutFields` passt du die Abmeldung an die Anmeldung deiner
+App an. Bei Auth.js sendet das Formular so das CSRF-Token an `/auth/signout`:
+
+```svelte
+<AppHeader title="Beispiel-App" {portalTarget} {pathname} authenticated
+  userName={user.name} profileHref={null}
+  logoutAction="/auth/signout" logoutFields={{ csrfToken }}
+/>
+```
+
+Beide Werte müssen Pfade derselben Origin ohne URL-Parameter sein. Bei einem
+ungültigen Wert sendet das Formular an `/auth/logout`, und der Profillink
+entfällt. Felder mit ungültigem Namen oder ohne Text als Wert lässt die
+Kopfzeile weg.
 
 ### Vue 3
 

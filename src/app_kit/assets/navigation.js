@@ -54,6 +54,24 @@ export function localNavLinks(items = [], pathname = '/', limit = Infinity) {
   if (active) active.current = active.href === pathname ? 'page' : 'location'
   return links
 }
+// AP-02: an optional profile link is a local path or absent (null, invalid).
+export function profileLinkHref(href) {
+  return isLocalNavPath(href) ? href : null
+}
+// ASI-006: the logout form posts only to a local endpoint of the app itself.
+// Hidden fields carry the app's own CSRF token (e.g. Auth.js `csrfToken`);
+// the server must still verify it. Fields with invalid names or non-string
+// values are dropped, so only plain name/text pairs reach the markup.
+const fieldName = /^[a-z_][a-z0-9_.-]*$/i
+export function logoutForm(action, fields) {
+  const hidden = []
+  if (fields && typeof fields === 'object') {
+    for (const [name, value] of Object.entries(fields)) {
+      if (fieldName.test(name) && typeof value === 'string') hidden.push({ name, value })
+    }
+  }
+  return { action: isLocalNavPath(action) ? action : '/auth/logout', fields: hidden }
+}
 // AP-02: an embedded module's registered entry must be a local path.
 export function moduleHomeHref(moduleHome) {
   return isLocalNavPath(moduleHome) ? moduleHome : '/'

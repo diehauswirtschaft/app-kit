@@ -5,7 +5,7 @@
   import logoDark from '../src/app_kit/assets/logo-dark.svg';
   import signet from '../src/app_kit/assets/signet.svg';
   import signetDark from '../src/app_kit/assets/signet-dark.svg';
-  import { avatarPath, initials, installHeaderInteractions, cleanLegacyPortalEntry, guardHeaderExit, localNavLinks, moduleHomeHref, requirePortalHref, type PortalTarget, type HeaderGuard, type ModuleNavItem } from '../src/app_kit/assets/navigation.js';
+  import { avatarPath, initials, installHeaderInteractions, cleanLegacyPortalEntry, guardHeaderExit, localNavLinks, logoutForm, moduleHomeHref, profileLinkHref, requirePortalHref, type PortalTarget, type HeaderGuard, type ModuleNavItem } from '../src/app_kit/assets/navigation.js';
 
   interface Props {
     title: string;
@@ -23,12 +23,20 @@
     overviewActive?: boolean;
     profileActive?: boolean;
     mobileWordmark?: boolean;
+    /** Local path of the profile page; `null` hides the link. */
+    profileHref?: string | null;
+    /** Local POST endpoint of the logout form. */
+    logoutAction?: string;
+    /** Hidden fields of the logout form, e.g. `{ csrfToken }` for Auth.js. */
+    logoutFields?: Record<string, string>;
   }
-  let { title, userName = '', userImage = null, authenticated = false, overviewActive = false, profileActive = false, mobileWordmark = false, portalTarget, pathname = '/', moduleHome, stickyTabs = true, moduleNav, avatarLinks, helpHref, guard }: Props = $props();
+  let { title, userName = '', userImage = null, authenticated = false, overviewActive = false, profileActive = false, mobileWordmark = false, profileHref = '/profil', logoutAction = '/auth/logout', logoutFields, portalTarget, pathname = '/', moduleHome, stickyTabs = true, moduleNav, avatarLinks, helpHref, guard }: Props = $props();
   const portal = $derived(requirePortalHref(portalTarget));
   const appHome = $derived(moduleHomeHref(moduleHome));
   const tabs = $derived(localNavLinks(moduleNav, pathname, 5));
   const menu = $derived(localNavLinks([...(avatarLinks ?? []), ...(helpHref ? [{ label: `Hilfe zu ${title}`, href: helpHref }] : [])], pathname));
+  const profile = $derived(profileLinkHref(profileHref));
+  const logout = $derived(logoutForm(logoutAction, logoutFields));
   const guardId = $props.id();
   const blocked = $derived(guard?.mode === 'block');
   const link = (href: string) => blocked ? { role: 'link', tabindex: 0, 'aria-disabled': true as const, 'aria-describedby': guardId } : { href };
@@ -72,11 +80,11 @@
           <summary aria-label={`${imagePath && loaded === imagePath ? '' : `${initials(userName)} – `}Profilmenü für ${userName || 'Mitglied'}`} title="Profilmenü"><span hidden={imagePath !== null && loaded === imagePath}>{initials(userName)}</span>{#if imagePath}{#key imagePath}<img class="dhw-avatar-image" alt="" src={imagePath} hidden={loaded !== imagePath} onload={() => { loaded = imagePath; }} onerror={() => { loaded = null; }} />{/key}{/if}</summary>
           <div class="dhw-profile-panel">
             <span class="dhw-header-user">{userName}</span>
-            <a {...link("/profil")} aria-current={profileActive ? 'page' : undefined}>Mein Profil</a>
+            {#if profile}<a {...link(profile)} aria-current={profileActive ? 'page' : undefined}>Mein Profil</a>{/if}
             {#each menu as item (item.href)}<a {...link(item.href)} aria-current={item.current}>{item.label}</a>{/each}
-            <!-- ASI-006: preserve the local portal logout endpoint and its
-                 existing server-side CSRF/origin checks, never a shared cookie. -->
-            <form method="POST" action="/auth/logout"><button type="submit" disabled={blocked} aria-describedby={blocked ? guardId : undefined}>Hier abmelden</button></form>
+            <!-- ASI-006: a local logout endpoint of the app with its own
+                 server-side CSRF/origin checks, never a shared cookie. -->
+            <form method="POST" action={logout.action}>{#each logout.fields as field (field.name)}<input type="hidden" name={field.name} value={field.value} />{/each}<button type="submit" disabled={blocked} aria-describedby={blocked ? guardId : undefined}>Hier abmelden</button></form>
           </div>
         </details>
       {/if}

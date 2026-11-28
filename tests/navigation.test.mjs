@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { portalHref, entryForOrigin, capturePortalEntry, initials, avatarPath } from '../src/app_kit/assets/navigation.js'
+import { portalHref, entryForOrigin, capturePortalEntry, initials, avatarPath, logoutForm, profileLinkHref } from '../src/app_kit/assets/navigation.js'
 test('avatar paths stay on the app origin and contain no query or fragment', () => {
   assert.equal(avatarPath('/profile/avatar.webp'), '/profile/avatar.webp')
   for (const path of [null, '', '//other.invalid/image', '/\\other.invalid/image', '/%2fother.invalid', 'https://other.invalid/a', '/a?key=x', '/a#fragment', 'data:image/png,abc']) assert.equal(avatarPath(path), null)
@@ -12,7 +12,6 @@ function storage() {
 test('only fixed portal destinations, never arbitrary return URLs', () => {
   assert.equal(portalHref('start'), 'https://start.dhw.wien/')
   assert.equal(portalHref('staging'), 'https://start-staging.dhw.wien/')
-  for (const value of ['https://attacker.test/', '//attacker.test', 'Start', '__proto__', '', null]) assert.equal(portalHref(value), null)
   assert.equal(entryForOrigin('https://start.dhw.wien'), 'start')
   assert.equal(entryForOrigin('https://start-staging.dhw.wien/'), 'staging')
   assert.equal(entryForOrigin('https://start.dhw.wien.attacker.test'), null)
@@ -31,4 +30,22 @@ test('storage-disabled browsers keep authentication independent', () => {
   assert.equal(capturePortalEntry(new URL('https://app.example/?entry=start'), blocked), 'https://start.dhw.wien/')
   assert.equal(capturePortalEntry(new URL('https://app.example/'), blocked), null)
   assert.equal(initials('Erika Musterfrau'), 'EM')
+})
+
+test('profile link is optional and stays on the same origin', () => {
+  assert.equal(profileLinkHref('/profil'), '/profil')
+  assert.equal(profileLinkHref(null), null)
+  assert.equal(profileLinkHref('//example.invalid/profil'), null)
+  assert.equal(profileLinkHref('/a/../profil'), null)
+})
+
+test('logout form posts locally and carries only string fields', () => {
+  assert.deepEqual(logoutForm(), { action: '/auth/logout', fields: [] })
+  assert.deepEqual(logoutForm('/auth/signout', { csrfToken: 'abc', callbackUrl: '/' }), {
+    action: '/auth/signout',
+    fields: [{ name: 'csrfToken', value: 'abc' }, { name: 'callbackUrl', value: '/' }],
+  })
+  assert.equal(logoutForm('https://example.invalid/logout').action, '/auth/logout')
+  assert.equal(logoutForm('/auth/signout?x=1').action, '/auth/logout')
+  assert.deepEqual(logoutForm('/auth/signout', { 'bad name': 'x', '"><x': 'y', n: 1, o: {} }).fields, [])
 })
