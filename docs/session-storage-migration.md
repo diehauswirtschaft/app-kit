@@ -27,6 +27,23 @@ The test-only memory implementation is not a production backend. Run the
 contract tests against the app's real adapter and exercise parallel workers
 before deploying.
 
+## Supplied adapters
+
+Apps own the database, connection settings and schema rollout. All adapters store
+opaque records, never read or write tokens directly, and do not run startup DDL.
+Do not share a session database or key between different apps or language stacks.
+Run migrations with a separate deployment step; keep the database private.
+
+| Database | Python | Node |
+| --- | --- | --- |
+| SQLite | `app_kit.sqlite.SQLiteSessionStore(path)` | `new SQLiteSessionStore(path)` from `@diehauswirtschaft/app-kit/session-sqlite` |
+| PostgreSQL | `app_kit.postgres.PostgresSessionStore(engine)` (extra `postgres`) | `new PostgresSessionStore(pool)` from `@diehauswirtschaft/app-kit/session-postgres` (consumer supplies a `pg.Pool`) |
+
+- **SQLite:** run `python -m app_kit.sqlite PATH` or call Node's `migrateSQLite(path)` in a separate process. Use a private, persistent local directory on one host. Never put the file on a network filesystem. SQLite serializes writes; Node uses synchronous SQLite with a short lock timeout, so choose PostgreSQL for high concurrency or multiple hosts. Requires SQLite 3.35+ in Python and Node 24 for the Node adapter.
+- **PostgreSQL:** in a one-shot command, call `await app_kit.postgres.migrate(engine)` or `await migratePostgres(pool)`. The app closes its engine or pool. Provide a trusted database and a dedicated DB/schema for the app. Use a migration identity for DDL and a runtime identity with only the required data access. Node creates versioned tables; it is not a migration from the Python pilot store.
+
+All backends support the same storage operations. They do not have a cross-stack session format; replacing the stack or store can require a new login.
+
 ## Existing PostgreSQL pilots
 
 Install the `postgres` extra. `OIDC(settings, engine)` and `metadata`,

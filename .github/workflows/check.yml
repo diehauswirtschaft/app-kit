@@ -14,6 +14,9 @@ jobs:
       - run: uv sync --locked --python 3.13
       - run: uv run ruff check src tests scripts
       - run: uv run --locked pytest -q
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
       - run: npm ci --ignore-scripts
       - run: node --test tests/*.test.mjs
       - run: npm audit --omit=dev
@@ -24,7 +27,7 @@ jobs:
           python="$RUNNER_TEMP/base-wheel/bin/python"
           uv pip install --python "$python" dist/*.whl
           "$python" -I -c 'from importlib.util import find_spec; from app_kit.auth import OIDC; assert all(find_spec(name) is None for name in ("sqlalchemy", "psycopg", "greenlet"))'
-      - run: uv run --locked --extra postgres python scripts/test_postgres.py -q
+      - run: uv run --locked --extra postgres python scripts/test_postgres.py --node -q
       - name: Audit locked runtime dependencies (including the optional PostgreSQL adapter)
         run: |
           uv export --locked --extra postgres --no-dev --no-emit-project --format requirements-txt > "$RUNNER_TEMP/runtime-requirements.txt"

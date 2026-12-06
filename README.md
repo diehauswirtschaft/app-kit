@@ -231,8 +231,10 @@ Verbinde die Routen und den Server-Hook so:
 | `POST /auth/logout` | `auth.logoutResponse(request, { csrfToken, expectedCsrf })` |
 
 Die [Anleitung zum Sitzungsspeicher](docs/session-storage-migration.md) erklärt,
-welche Operationen atomar sein müssen und wie der optionale PostgreSQL-Adapter
-für Python funktioniert.
+welche Operationen atomar sein müssen und wie du SQLite oder PostgreSQL
+in beiden Stacks einbindest. Verwende SQLite auf einem Host mit lokalem,
+persistentem Speicher. Für mehrere Hosts verwende PostgreSQL. Führe die
+Schema-Migration separat aus.
 
 ## Lokale Prüfungen
 
