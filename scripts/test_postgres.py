@@ -92,7 +92,16 @@ def main():
         finally:
             engine.dispose()
         env = {**os.environ, "APP_KIT_TEST_DATABASE_URL": url}
-        return subprocess.run([sys.executable, "-m", "pytest", *sys.argv[1:]], env=env).returncode
+        args = sys.argv[1:]
+        run_node = "--node" in args
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", *(arg for arg in args if arg != "--node")], env=env
+        )
+        if result.returncode or not run_node:
+            return result.returncode
+        return subprocess.run(
+            ["node", "--test", "tests/session-stores.test.mjs"], env=env
+        ).returncode
     finally:
         # Even a timed-out `run` may have created the randomly named container.
         subprocess.run(

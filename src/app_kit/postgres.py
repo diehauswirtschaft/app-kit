@@ -43,6 +43,17 @@ sessions = Table(
 )
 
 
+async def migrate(engine: AsyncEngine) -> None:
+    """Explicit migration for the existing AP-01 PostgreSQL schema."""
+    if engine.dialect.name != "postgresql":
+        raise ValueError("The legacy session adapter requires PostgreSQL")
+    try:
+        async with engine.begin() as db:
+            await db.run_sync(metadata.create_all)
+    except SQLAlchemyError:
+        raise RuntimeError("Session storage unavailable") from None
+
+
 class PostgresSessionStore:
     def __init__(self, engine: AsyncEngine):
         if engine.dialect.name != "postgresql":

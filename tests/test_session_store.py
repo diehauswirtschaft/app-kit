@@ -3,7 +3,10 @@
 import asyncio
 from dataclasses import replace
 
+import pytest
+
 from app_kit.session_store import LoginState, Session
+from app_kit.sqlite import SQLiteSessionStore, migrate
 
 
 async def test_login_consume_is_single_use_and_scoped(session_store):
@@ -60,3 +63,20 @@ async def test_refresh_claim_is_exclusive_and_cannot_upsert_after_logout(session
     await store.delete_session("app", "key")
     assert not await store.replace_session("app", "key", -1, replace(original, revision=1))
     assert await store.get_session("app", "key") is None
+
+
+async def test_sqlite_requires_migration_and_persists_between_instances(tmp_path):
+    path = tmp_path / "sessions.sqlite3"
+    first = SQLiteSessionStore(path)
+    with pytest.raises(RuntimeError, match="Session storage unavailable"):
+        await first.get_session("app", "key")
+    assert not path.exists()
+    migrate(path)
+    state = LoginState(10, b"opaque")
+    assert await first.put_login("app", "key", state, now=0, limit=1)
+    migrate(path)
+    second = SQLiteSessionStore(path)
+    results = await asyncio.gather(
+        first.consume_login("app", "key"), second.consume_login("app", "key")
+    )
+    assert results.count(state) == results.count(None) == 1

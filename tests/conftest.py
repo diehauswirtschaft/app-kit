@@ -57,16 +57,23 @@ class TestMemoryStore:
 DATABASE_URL = os.environ.pop("APP_KIT_TEST_DATABASE_URL", None)
 
 
-@pytest.fixture(params=["memory", "postgres"] if DATABASE_URL else ["memory"])
-async def store_args(request):
+@pytest.fixture(params=["memory", "sqlite", "postgres"] if DATABASE_URL else ["memory", "sqlite"])
+async def store_args(request, tmp_path):
     if request.param == "memory":
         yield {"store": TestMemoryStore()}
+        return
+    if request.param == "sqlite":
+        from app_kit.sqlite import SQLiteSessionStore, migrate
+
+        path = tmp_path / "sessions.sqlite3"
+        migrate(path)
+        yield {"store": SQLiteSessionStore(path)}
         return
 
     from sqlalchemy import create_engine
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    from app_kit.auth import metadata
+    from app_kit.postgres import migrate
 
     target = urlsplit(DATABASE_URL)
     # AP-01: schema setup/cleanup must never target a remote service.
@@ -91,8 +98,7 @@ async def store_args(request):
             }
             engine = create_async_engine(DATABASE_URL, hide_parameters=True, connect_args=args)
             try:
-                async with engine.begin() as db:
-                    await db.run_sync(metadata.create_all)
+                await migrate(engine)
                 yield {"engine": engine}
             finally:
                 await engine.dispose()
