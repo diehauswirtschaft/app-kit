@@ -19,6 +19,12 @@
       <a class="dhw-app-name" {{ destination(header_nav.app_home) }}{% if app_home_active %} aria-current="page"{% endif %}>{{ app_title }}</a>
       </div>
     </div>
+    {# The optional content is rendered by the app's template, not by the request. #}
+    {% if header_actions|default(false) %}
+    <div class="dhw-header-tools">
+      <div class="dhw-header-actions">{{ header_actions }}</div>
+    {% endif %}
+    {% if user or not header_actions|default(false) %}
     <nav aria-label="App-Navigation">
       {% if user %}
         <details class="dhw-profile" data-dhw-profile>
@@ -31,6 +37,10 @@
         </details>
       {% endif %}
     </nav>
+    {% endif %}
+    {% if header_actions|default(false) %}
+    </div>
+    {% endif %}
   </div>
   {% if header_nav.tabs|length > 1 %}
     <div class="dhw-module-nav-frame" data-dhw-module-overflow>

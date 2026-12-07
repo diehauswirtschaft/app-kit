@@ -201,6 +201,26 @@ function moreNavigation(strip) {
 }
 
 export function installHeaderInteractions(root) {
+  const clearSearch = input => {
+    if (!input?.value) return
+    input.value = ''
+    // Native input is the shared interface for live filters, including Svelte bindings.
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.focus()
+  }
+  const clearSearchClick = event => {
+    const button = event.target?.closest?.('.dhw-header-search-clear')
+    if (!event.defaultPrevented && button) clearSearch(button.parentElement.querySelector('input[type="search"]'))
+  }
+  const clearSearchEscape = event => {
+    const input = event.target?.closest?.('.dhw-header-search > input[type="search"]')
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !input?.value) return
+    event.preventDefault()
+    clearSearch(input)
+  }
+  root.addEventListener('click', clearSearchClick)
+  root.addEventListener('keydown', clearSearchEscape)
+  root.setAttribute('data-dhw-search-ready', '')
   for (const image of root.querySelectorAll('img[data-dhw-avatar-src]')) {
     const path = avatarPath(image.dataset.dhwAvatarSrc)
     if (!path) continue
@@ -275,5 +295,7 @@ export function installHeaderInteractions(root) {
     cleanupMore(); observer.disconnect(); changes.disconnect(); routeChanges.disconnect(); root.removeEventListener('scroll', updateOverflow, true)
     root.removeEventListener('focusin', revealFocusedLink)
     document.removeEventListener('click', close); root.removeEventListener('keydown', close)
+    root.removeEventListener('click', clearSearchClick); root.removeEventListener('keydown', clearSearchEscape)
+    root.removeAttribute('data-dhw-search-ready')
   }
 }

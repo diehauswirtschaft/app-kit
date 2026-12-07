@@ -96,12 +96,23 @@ auf welchen Seiten sie erscheinen. Der Header liefert weder Suchlogik noch eine
 Berechtigungsprüfung für den Inhalt. Ohne Snippet bleibt die Kopfzeile unverändert.
 
 ```svelte
-<AppHeader title="Beispiel-App" {portalTarget} authenticated>
+<script>
+  import AppHeader from '@diehauswirtschaft/app-kit/svelte/AppHeader.svelte'
+  import HeaderSearch from '@diehauswirtschaft/app-kit/svelte/HeaderSearch.svelte'
+</script>
+
+<AppHeader title="Beispiel-App" portalTarget="start" authenticated>
   {#snippet headerActions()}
-    <a href="/hilfe">Hilfe</a>
+    <HeaderSearch label="Seiten suchen" action="/suche" />
   {/snippet}
 </AppHeader>
 ```
+
+Mit `action` sendet Enter ein GET-Formular ohne JavaScript. Der Suchbegriff
+steht standardmäßig im Parameter `q`. Für Live-Suche lass `action` weg und
+binde den Suchbegriff mit `bind:value`. Die App filtert daraus ihre eigenen
+Daten. Der gemeinsame Baustein rendert das Feld, die Beschriftung und die
+Schaltfläche zum Leeren. Die Bibliothek führt keine Suche aus.
 
 Das Snippet und das Profilmenü bleiben auch dann nebeneinander, wenn sie auf
 eine neue Zeile umbrechen. Die App muss ihre Bedienelemente so gestalten, dass
@@ -185,6 +196,24 @@ def header_context(portal_target, pathname, *, user, csrf):
    `signet-dark.svg` über `brand_logo_svg()` aus. Liefere unter demselben Pfad
    `shell.js` und `navigation.js` über `shell_asset()` aus.
 4. Prüfe bei `POST /auth/logout` das Formularfeld `_csrf` auf dem Server.
+
+Der optionale Einfügepunkt `header_actions` nimmt gerenderte Inhalte aus
+deiner Jinja-Vorlage auf. Ohne Inhalt bleibt die Kopfzeile unverändert. Das
+Makro `header_search` rendert dasselbe Suchfeld wie die Svelte-Komponente:
+
+```jinja
+{% from 'header_search.html' import header_search %}
+{% set header_actions %}
+  {{ header_search('header-query', 'Seiten suchen', action='/suche') }}
+{% endset %}
+{% include 'header.html' %}
+```
+
+Verwende eine eindeutige ID und ein lokales Formularziel deiner App. Für
+Live-Suche lass `action` weg und höre in deinem Skript auf das native
+`input`-Ereignis. `shell.js` übernimmt das Leeren des Felds und löst dabei
+ebenfalls `input` aus. Übergib keine HTML-Fragmente aus Benutzereingaben als
+Inhalt des Einfügepunkts.
 
 Registerkarten sind normale Links. Die App entscheidet, ob sie die Navigation
 im Browser selbst übernimmt. Verwende für zusätzliche Links und Profilbilder

@@ -1,0 +1,17 @@
+{# Use a unique id and an app-owned form destination. Omit action for live search. #}
+{% macro header_search(id, label, action=none, placeholder=none, value='', name='q', maxlength=none) -%}
+  {%- if action %}
+  <form class="dhw-header-search" role="search" aria-labelledby="{{ id }}-label" method="get" action="{{ action }}">
+  {%- else %}
+  <div class="dhw-header-search" role="search" aria-labelledby="{{ id }}-label">
+  {%- endif %}
+    <label class="dhw-header-search-label" id="{{ id }}-label" for="{{ id }}">{{ label }}</label>
+    <input id="{{ id }}" type="search" name="{{ name }}" placeholder="{{ placeholder or label }}" value="{{ value }}"{% if maxlength is not none %} maxlength="{{ maxlength }}"{% endif %} autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <button type="button" class="dhw-header-search-clear" aria-label="Suche leeren"><span aria-hidden="true">×</span></button>
+    <span class="dhw-header-search-mark" aria-hidden="true"><span class="dhw-header-search-icon"></span></span>
+  {%- if action %}
+  </form>
+  {%- else %}
+  </div>
+  {%- endif %}
+{%- endmacro %}
