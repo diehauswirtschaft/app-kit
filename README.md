@@ -90,6 +90,23 @@ ungültigen Wert sendet das Formular an `/auth/logout`, und der Profillink
 entfällt. Felder mit ungültigem Namen oder ohne Text als Wert lässt die
 Kopfzeile weg.
 
+Mit dem optionalen Svelte-Snippet `headerActions` kannst du eigene
+Bedienelemente direkt vor dem Profilmenü einsetzen. Die App bestimmt selbst,
+auf welchen Seiten sie erscheinen. Der Header liefert weder Suchlogik noch eine
+Berechtigungsprüfung für den Inhalt. Ohne Snippet bleibt die Kopfzeile unverändert.
+
+```svelte
+<AppHeader title="Beispiel-App" {portalTarget} authenticated>
+  {#snippet headerActions()}
+    <a href="/hilfe">Hilfe</a>
+  {/snippet}
+</AppHeader>
+```
+
+Das Snippet und das Profilmenü bleiben auch dann nebeneinander, wenn sie auf
+eine neue Zeile umbrechen. Die App muss ihre Bedienelemente so gestalten, dass
+sie bei schmalen Viewports schrumpfen oder umbrechen können.
+
 ### Vue 3
 
 ```vue
