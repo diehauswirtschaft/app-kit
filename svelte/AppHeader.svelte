@@ -1,6 +1,6 @@
 <!-- AP-02: thin Svelte adapter over the same offline CSS/artwork as Vue/Jinja. -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import logo from '../src/app_kit/assets/logo.svg';
   import logoDark from '../src/app_kit/assets/logo-dark.svg';
   import signet from '../src/app_kit/assets/signet.svg';
@@ -23,6 +23,8 @@
     overviewActive?: boolean;
     profileActive?: boolean;
     mobileWordmark?: boolean;
+    /** Optional app-owned controls before the profile menu. */
+    headerActions?: Snippet;
     /** Local path of the profile page; `null` hides the link. */
     profileHref?: string | null;
     /** Local POST endpoint of the logout form. */
@@ -30,7 +32,7 @@
     /** Hidden fields of the logout form, e.g. `{ csrfToken }` for Auth.js. */
     logoutFields?: Record<string, string>;
   }
-  let { title, userName = '', userImage = null, authenticated = false, overviewActive = false, profileActive = false, mobileWordmark = false, profileHref = '/profil', logoutAction = '/auth/logout', logoutFields, portalTarget, pathname = '/', moduleHome, stickyTabs = true, moduleNav, avatarLinks, helpHref, guard }: Props = $props();
+  let { title, userName = '', userImage = null, authenticated = false, overviewActive = false, profileActive = false, mobileWordmark = false, headerActions, profileHref = '/profil', logoutAction = '/auth/logout', logoutFields, portalTarget, pathname = '/', moduleHome, stickyTabs = true, moduleNav, avatarLinks, helpHref, guard }: Props = $props();
   const portal = $derived(requirePortalHref(portalTarget));
   const appHome = $derived(moduleHomeHref(moduleHome));
   const tabs = $derived(localNavLinks(moduleNav, pathname, 5));
@@ -74,7 +76,8 @@
       <a class="dhw-app-name" {...link(appHome)} aria-current={(appHome === '/' ? overviewActive : pathname === appHome) ? 'page' : undefined}>{title}</a>
       </div>
     </div>
-    <nav aria-label="App-Navigation">
+    {#snippet profileNavigation()}
+      <nav aria-label="App-Navigation">
       {#if authenticated}
         <details class="dhw-profile" data-dhw-profile>
           <summary aria-label={`${imagePath && loaded === imagePath ? '' : `${initials(userName)} – `}Profilmenü für ${userName || 'Mitglied'}`} title="Profilmenü"><span hidden={imagePath !== null && loaded === imagePath}>{initials(userName)}</span>{#if imagePath}{#key imagePath}<img class="dhw-avatar-image" alt="" src={imagePath} hidden={loaded !== imagePath} onload={() => { loaded = imagePath; }} onerror={() => { loaded = null; }} />{/key}{/if}</summary>
@@ -88,7 +91,18 @@
           </div>
         </details>
       {/if}
-    </nav>
+      </nav>
+    {/snippet}
+    {#if headerActions}
+      <!-- AP-02: application controls are outside the profile navigation but
+           precede it in reading/tab order, even when the tools row wraps. -->
+      <div class="dhw-header-tools">
+        <div class="dhw-header-actions">{@render headerActions()}</div>
+        {#if authenticated}{@render profileNavigation()}{/if}
+      </div>
+    {:else}
+      {@render profileNavigation()}
+    {/if}
   </div>
   {#if tabs.length > 1}
     <div class="dhw-module-nav-frame" data-dhw-module-overflow="">

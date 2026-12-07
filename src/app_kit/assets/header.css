@@ -35,6 +35,11 @@
 .dhw-back > span::after { content: ''; position: absolute; left: 4px; top: 11px; width: 18px; border-bottom: 2px solid currentColor; }
 .dhw-back:hover { background: var(--dhw-soft); }
 .dhw-header nav { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; min-width: 0; margin-inline-start: auto; }
+/* AP-02: wrap app controls and profile as a single unit if their brand/title
+ * takes too much space. Keep the profile hit target independent of shrinking controls. */
+.dhw-header-tools { display: flex; align-items: center; gap: .75rem; min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.dhw-header-actions { flex: 1 1 auto; min-width: 0; }
+.dhw-header-tools > nav { flex: 0 0 auto; margin-inline-start: 0; }
 .dhw-header a { color: inherit; text-underline-offset: .2em; }
 /* Keep overflow and focus within the strip at narrow widths (AP-02/WCAG 2.4.11). */
 .dhw-header:has(.dhw-module-nav-frame) { border-bottom: 0; }
@@ -113,5 +118,9 @@
   .dhw-wordmark-mobile .dhw-brand-logo img { width: clamp(7.5rem, 36vw, 9rem); }
   .dhw-wordmark-mobile .dhw-brand-signet { display: none; }
   .dhw-header nav { flex: 0 0 auto; flex-wrap: nowrap; gap: 0; margin-inline-start: auto; }
+  .dhw-header-inner:has(> .dhw-header-tools) { flex-wrap: wrap; }
+  .dhw-header-inner:has(> .dhw-header-tools) > .dhw-brand-group { flex: 0 1 auto; }
+  .dhw-header-tools { flex: 1 1 9rem; gap: .5rem; }
+  .dhw-header-tools > nav { margin-inline-start: 0; }
 }
 @media print { .dhw-header { display: none; } }
