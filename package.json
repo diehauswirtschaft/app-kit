@@ -50,6 +50,7 @@
       "default": "./node/secrets.js"
     },
     "./svelte/AppHeader.svelte": "./svelte/AppHeader.svelte",
+    "./svelte/HeaderSearch.svelte": "./svelte/HeaderSearch.svelte",
     "./vue/AppHeader.vue": "./vue/AppHeader.vue"
   },
   "dependencies": {
