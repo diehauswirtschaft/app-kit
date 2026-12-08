@@ -27,7 +27,20 @@ test('the JS blocks CSS export is the shared Python asset and ships in npm pack'
 test('blocks use tokens only and opt in by class, never by element', () => {
   const css = stripComments(read(blocksAsset));
   // No fixed colours: every colour comes from tokens.css (Strang D).
-  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(/i);
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i);
+  // Named colours: colour properties may hold only tokens and these keywords.
+  const allowed = new Set(['transparent', 'currentcolor', 'none', 'inherit', 'initial', 'unset',
+    'revert', 'solid', 'dashed', 'dotted', 'double', 'inset', 'in', 'srgb']);
+  const colourProperty = /^(?:color|background(?:-color)?|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-color)?|outline(?:-color)?|(?:box|text)-shadow|fill|stroke|accent-color|caret-color|text-decoration(?:-color)?|column-rule(?:-color)?)$/;
+  for (const [, property, value] of css.matchAll(/([a-z-]+)\s*:\s*([^;{}]+)/g)) {
+    if (!colourProperty.test(property)) continue;
+    let rest = value;
+    while (/var\([^()]*\)/.test(rest)) rest = rest.replace(/var\([^()]*\)/g, ' ');
+    rest = rest.replace(/color-mix\(|[(),\/]/g, ' ').replace(/-?[\d.]+[a-z%]*/gi, ' ');
+    for (const word of rest.match(/[a-z-]+/gi) ?? []) {
+      assert.ok(allowed.has(word.toLowerCase()), `${property}: ${value.trim()} uses "${word}"`);
+    }
+  }
   assert.doesNotMatch(css, /url\(|@import|@font-face/);
   // Every rule selects a .dhw- class first, so loading the file leaves
   // existing apps unchanged until their markup opts in.
@@ -111,7 +124,8 @@ function scheme(dark) {
     const mix = v.match(/^color-mix\(in srgb, (var\([^)]+\)|#[0-9a-f]+) (\d+)%, (var\([^)]+\)|#[0-9a-f]+)\)$/i);
     if (mix) {
       const [a, b, p] = [resolve(mix[1]), resolve(mix[3]), Number(mix[2]) / 100];
-      return a.map((c, i) => Math.round(c * p + b[i] * (1 - p)));
+      // Unrounded: browsers mix in floating point, rounding could flip a limit.
+      return a.map((c, i) => c * p + b[i] * (1 - p));
     }
     throw new Error(`unresolved colour: ${v}`);
   };
