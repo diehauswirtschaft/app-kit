@@ -181,3 +181,78 @@ for (const [label, dark] of [['light', false], ['dark', true]]) {
     }
   });
 }
+
+// Type scale (AP-02). Every font-size in app-kit, in file order, resolved
+// through tokens.css. Pinning the rendered values keeps the token refactor
+// honest; a new declaration has to be added here on purpose.
+const STYLESHEETS = ['app-kit.css', 'header.css', 'blocks.css'].map((f) => `src/app_kit/assets/${f}`);
+const RENDERED_FONT_SIZES = [
+  ['app-kit.css', 'h1', 'clamp(2rem, 4vw, 3rem)'],
+  ['app-kit.css', '.dhw-badge', '.875rem'],
+  ['header.css', '.dhw-app-name', '1.25rem'],
+  // Was 1.5rem; its only child hides text with font-size: 0, so nothing renders differently.
+  ['header.css', '.dhw-header .dhw-back', '1.25rem'],
+  ['header.css', '.dhw-back > span', '0'],
+  ['header.css', '.dhw-header .dhw-header-search > input', '.875rem'],
+  ['header.css', '.dhw-header .dhw-header-search > .dhw-header-search-clear', '1.25rem'],
+  // Was 1.3rem (20.8px), snapped to the scale.
+  ['header.css', '.dhw-header .dhw-module-nav .dhw-more-toggle:not(:disabled)', '1.25rem'],
+  // Was .9rem (14.4px), snapped to the scale.
+  ['header.css', '.dhw-profile > summary', '.875rem'],
+  ['header.css', '.dhw-app-name', '1rem'],
+  // Was .75rem (12px); nothing renders below 13px.
+  ['blocks.css', '.dhw-kicker', '.8125rem'],
+  // Was 1.08rem (17.28px), snapped to the scale.
+  ['blocks.css', '.dhw-card-title', '1.125rem'],
+  ['blocks.css', '.dhw-card-text', '.875rem'],
+  // Was .75rem (12px); nothing renders below 13px.
+  ['blocks.css', '.dhw-card-meta', '.8125rem'],
+  ['blocks.css', '.dhw-status', '.8125rem'],
+  ['blocks.css', '.dhw-field-hint', '.875rem'],
+  ['blocks.css', '.dhw-field-error', '.875rem'],
+];
+
+function fontSizes(path) {
+  const css = stripComments(read(path));
+  const found = [];
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const [, value] of body.matchAll(/(?:^|[\s;])font-size\s*:\s*([^;]+)/g)) {
+      found.push([selector.trim(), value.trim()]);
+    }
+  }
+  return found;
+}
+
+test('font sizes render the pinned values through the type scale', () => {
+  const { light } = tokenBlocks();
+  const resolve = (v) => v.replace(/^var\((--dhw-text-[a-z0-9]+)\)$/, (_, t) => light.get(t) ?? t);
+  const actual = STYLESHEETS.flatMap((path) => {
+    const file = path.split('/').pop();
+    return fontSizes(path).map(([selector, value]) => [file, selector, resolve(value)]);
+  });
+  assert.deepEqual(actual, RENDERED_FONT_SIZES);
+});
+
+test('font sizes come from tokens.css only, and the scale stays at 13px or above', () => {
+  // Allowed besides tokens: inherit, 1em, and 0 (hides text, not a size).
+  const fixed = /^(?:var\(--dhw-text-[a-z0-9]+\)|inherit|1em|0)$/;
+  const sources = [...STYLESHEETS, 'svelte/AppHeader.svelte', 'svelte/HeaderSearch.svelte', 'vue/AppHeader.vue',
+    'src/app_kit/templates/header.html', 'src/app_kit/templates/header_search.html'];
+  for (const path of sources) {
+    const text = stripComments(read(path));
+    for (const [, value] of text.matchAll(/(?:^|[\s;{"'])font-size\s*:\s*([^;}"']+)/g)) {
+      assert.match(value.trim(), fixed, `${path}: font-size: ${value.trim()}`);
+    }
+    for (const [, value] of text.matchAll(/(?:^|[\s;{"'])font\s*:\s*([^;}"']+)/g)) {
+      assert.equal(value.trim(), 'inherit', `${path}: font: ${value.trim()}`);
+    }
+  }
+  const { light } = tokenBlocks();
+  const scale = [...light].filter(([key]) => key.startsWith('--dhw-text-'));
+  assert.ok(scale.length >= 5 && scale.length <= 7, 'a small scale');
+  for (const [key, value] of scale) {
+    const min = value.match(/^([\d.]+)rem$/) ?? value.match(/^clamp\(([\d.]+)rem,/);
+    assert.ok(min, `${key} is in rem`);
+    assert.ok(Number(min[1]) >= 0.8125, `${key} is at least 13px`);
+  }
+});

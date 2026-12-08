@@ -40,7 +40,7 @@
 .dhw-kicker + :is(h2, h3) { margin-top: 0; }
 .dhw-kicker {
   margin: 0 0 .35rem; color: var(--dhw-kicker);
-  font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  font-size: var(--dhw-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
 }
 
 /* Card / tile. A card that is a link lifts on hover; a planned card is not
@@ -58,9 +58,9 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
   a.dhw-card:hover { transform: translateY(-2px); }
 }
 .dhw-card-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; padding: 1.2rem; }
-.dhw-card-title { margin: 0 0 .4rem; color: var(--dhw-heading); font-size: 1.08rem; font-weight: 700; line-height: 1.15; }
-.dhw-card-text { margin: 0; color: var(--dhw-muted); font-size: .875rem; }
-.dhw-card-meta { margin-top: auto; padding-top: .8rem; color: var(--dhw-link); font-size: .75rem; font-weight: 700; }
+.dhw-card-title { margin: 0 0 .4rem; color: var(--dhw-heading); font-size: var(--dhw-text-lg); font-weight: 700; line-height: 1.15; }
+.dhw-card-text { margin: 0; color: var(--dhw-muted); font-size: var(--dhw-text-sm); }
+.dhw-card-meta { margin-top: auto; padding-top: .8rem; color: var(--dhw-link); font-size: var(--dhw-text-xs); font-weight: 700; }
 
 /* Coloured band on top of a featured card, or a square icon tile. Icons are
  * decorative (aria-hidden); the tone classes pick a surface and its ink. */
@@ -101,7 +101,7 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
 .dhw-status {
   display: inline-flex; align-items: center; gap: .4rem; margin-bottom: .5rem; padding: .35rem .55rem;
   border: 1px solid transparent; border-radius: 999px;
-  font-size: .8125rem; font-weight: 700; letter-spacing: .05em; line-height: 1; text-transform: uppercase;
+  font-size: var(--dhw-text-xs); font-weight: 700; letter-spacing: .05em; line-height: 1; text-transform: uppercase;
 }
 .dhw-status-available { background: var(--dhw-status-available-bg); color: var(--dhw-status-available-fg); }
 .dhw-status-planned { border-color: var(--dhw-status-planned-border); background: var(--dhw-status-planned-bg); color: var(--dhw-status-planned-fg); }
@@ -111,8 +111,8 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
 .dhw-form { display: grid; gap: 1rem; }
 .dhw-field { display: grid; gap: .35rem; min-width: 0; align-content: start; }
 .dhw-field > label, .dhw-field > .dhw-field-label { margin: 0; color: var(--dhw-heading); font-weight: 700; }
-.dhw-field-hint { margin: 0; color: var(--dhw-muted); font-size: .875rem; }
-.dhw-field-error { margin: 0; color: var(--dhw-danger); font-size: .875rem; font-weight: 700; }
+.dhw-field-hint { margin: 0; color: var(--dhw-muted); font-size: var(--dhw-text-sm); }
+.dhw-field-error { margin: 0; color: var(--dhw-danger); font-size: var(--dhw-text-sm); font-weight: 700; }
 .dhw-field :is(input, select, textarea)[aria-invalid="true"] { border: 2px solid var(--dhw-danger); }
 .dhw-form-row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 1rem; align-items: start; }
 
