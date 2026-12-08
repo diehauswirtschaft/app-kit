@@ -17,6 +17,13 @@ def test_assets_are_offline_system_dark_mode_without_fonts_or_scripts():
     assert "--dhw-amber: #fbd235" in css and ".dhw-header" in css
 
 
+def test_design_css_ends_with_the_opt_in_blocks():
+    # AP-02: Jinja apps get the same blocks as JS apps, after base.css.
+    css = design_css()
+    assert css.index(".dhw-main {") < css.index(".dhw-card {")
+    assert ".dhw-alert-danger" in css and ".dhw-dialog::backdrop" in css
+
+
 @pytest.mark.parametrize(
     "foreground,background",
     [
