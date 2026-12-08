@@ -44,6 +44,11 @@ test('blocks use tokens only and opt in by class, never by element', () => {
   }
 });
 
+test('visual order follows the DOM and tab order', () => {
+  // WCAG 1.3.2 / 2.4.3: no reversed flex direction and no order property.
+  assert.doesNotMatch(stripComments(read(blocksAsset)), /-reverse\b|(?:^|[\s;{])order\s*:/);
+});
+
 test('the blocks keep three fixed breakpoints', () => {
   const widths = new Set([...read(blocksAsset).matchAll(/max-width:\s*([\d.]+rem)/g)].map(([, w]) => w));
   assert.deepEqual([...widths].sort(), ['38rem', '50rem', '72rem']);
