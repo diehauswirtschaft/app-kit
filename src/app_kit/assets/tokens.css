@@ -46,6 +46,12 @@
   --dhw-band-aqua: var(--dhw-tint-aqua); --dhw-band-azure: var(--dhw-tint-azure);
   --dhw-band-amber: var(--dhw-tint-amber); --dhw-band-blush: var(--dhw-tint-blush);
   --dhw-band-ink: var(--dhw-navy); --dhw-band-ink-azure: var(--dhw-navy);
+  /* Arrow circle on featured cards: Navy with a white arrow in both schemes,
+   * set only here so dark mode keeps it (owner decision, 2026-12-08: the Aqua
+   * circle from --dhw-action-* drew too much attention). The circle is
+   * decorative, the whole card is the link: the circle against the card needs
+   * no 3:1 (WCAG 1.4.11), the arrow on the circle keeps 4.5:1. */
+  --dhw-card-arrow-bg: var(--dhw-navy); --dhw-card-arrow-fg: var(--dhw-white);
   --dhw-status-available-bg: #e5f3ec; --dhw-status-available-fg: var(--dhw-emerald);
   --dhw-status-planned-bg: #fff5c9; --dhw-status-planned-fg: #665200; --dhw-status-planned-border: #e2c437;
   /* Alerts keep dark ink on light brand surfaces in both schemes. Watermelon

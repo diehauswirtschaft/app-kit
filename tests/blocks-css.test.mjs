@@ -61,6 +61,18 @@ test('standalone alert actions keep a 44px target', () => {
   assert.match(read(blocksAsset), /\.dhw-alert-action\s*\{[^}]*min-height:\s*44px/);
 });
 
+test('the featured-card arrow is a quiet Navy circle in both schemes', () => {
+  // Owner decision 2026-12-08: back to the pre-#32 look, 2.25rem, Navy with a
+  // white arrow, also in dark mode. Own tokens keep --dhw-action-* for buttons.
+  const rule = stripComments(read(blocksAsset)).match(/\.dhw-card-arrow\s*\{([^}]*)\}/)[1];
+  assert.match(rule, /width:\s*2\.25rem;\s*height:\s*2\.25rem/);
+  assert.match(rule, /background:\s*var\(--dhw-card-arrow-bg\);\s*color:\s*var\(--dhw-card-arrow-fg\)/);
+  const { light, dark } = tokenBlocks();
+  assert.equal(light.get('--dhw-card-arrow-bg'), 'var(--dhw-navy)');
+  assert.equal(light.get('--dhw-card-arrow-fg'), 'var(--dhw-white)');
+  assert.ok(!dark.has('--dhw-card-arrow-bg') && !dark.has('--dhw-card-arrow-fg'));
+});
+
 test('print restores the light value of every token the dark scheme overrides', () => {
   // Printing from dark mode must not put white headings on white paper.
   const { light, dark, print } = tokenBlocks();
@@ -157,6 +169,11 @@ const TEXT = [
   ['--dhw-status-planned-fg', '--dhw-status-planned-bg'],
   ['--dhw-alert-fg', '--dhw-aqua'], ['--dhw-alert-fg', '--dhw-amber'], ['--dhw-alert-fg', '--dhw-blush'],
   ['--dhw-heading', '--dhw-surface-selection'],
+  // Arrow on the featured-card circle. The circle against the card is not
+  // listed: it is decorative (aria-hidden, the whole card is the link), so
+  // WCAG 1.4.11 does not apply; in dark mode Navy on the card is about 1.2:1
+  // by owner decision.
+  ['--dhw-card-arrow-fg', '--dhw-card-arrow-bg'],
 ];
 const NON_TEXT = [
   ['--dhw-line', '--dhw-bg'], ['--dhw-focus', '--dhw-bg'], ['--dhw-focus', '--dhw-surface'],

@@ -83,7 +83,7 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
 .dhw-card-arrow {
   position: absolute; right: 1rem; bottom: 1rem; display: grid; place-items: center;
   width: 2.25rem; height: 2.25rem; border-radius: 50%;
-  background: var(--dhw-action-bg); color: var(--dhw-action-fg);
+  background: var(--dhw-card-arrow-bg); color: var(--dhw-card-arrow-fg);
 }
 /* Compact: icon tile beside the text, e.g. external or admin links. */
 .dhw-card-compact {
