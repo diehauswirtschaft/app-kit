@@ -16,6 +16,36 @@
   --dhw-radius: .75rem;
   --dhw-menu-shadow: 0 .5rem 1.5rem rgb(21 51 98 / 16%);
   --dhw-action-bg: var(--dhw-navy); --dhw-action-fg: var(--dhw-white);
+  /* AP-02 (Strang D): semantic tokens Start (BFF) already uses, so it needs no
+   * colour definitions of its own. Lived BFF/app-kit values win over the spec;
+   * where they differed, WCAG 2.2 AA contrast decided (README, Bausteine).
+   * Existing values above stay unchanged: --dhw-danger keeps #8b2533 (8.71:1
+   * on white) because Watermelon text reaches only 3.98:1, and --dhw-line keeps
+   * Carbon because control borders need 3:1 (Alabaster: 1.33:1). */
+  --dhw-heading: var(--dhw-navy); --dhw-success: var(--dhw-emerald);
+  --dhw-kicker: var(--dhw-emerald); --dhw-action-hover: var(--dhw-azure);
+  /* Decorative outlines of cards and panels only, never control boundaries:
+   * below 3:1 on purpose, the content identifies the block (WCAG 1.4.11). */
+  --dhw-border: var(--dhw-alabaster); --dhw-border-panel: #ded8cf; --dhw-border-hover: #b8c9c3;
+  --dhw-surface-selection: #edf5f2; --dhw-surface-icon: #e5f1ed;
+  /* Icon ink on --dhw-surface-icon, tints and plain surfaces. */
+  --dhw-icon-ink: var(--dhw-navy);
+  /* Tinted surfaces carry Navy ink in light mode. */
+  --dhw-tint-aqua: var(--dhw-aqua); --dhw-tint-azure: #dbe8f4;
+  --dhw-tint-amber: #ffe78a; --dhw-tint-blush: var(--dhw-blush);
+  --dhw-band-aqua: var(--dhw-tint-aqua); --dhw-band-azure: var(--dhw-tint-azure);
+  --dhw-band-amber: var(--dhw-tint-amber); --dhw-band-blush: var(--dhw-tint-blush);
+  --dhw-band-ink: var(--dhw-navy); --dhw-band-ink-azure: var(--dhw-navy);
+  --dhw-status-available-bg: #e5f3ec; --dhw-status-available-fg: var(--dhw-emerald);
+  --dhw-status-planned-bg: #fff5c9; --dhw-status-planned-fg: #665200; --dhw-status-planned-border: #e2c437;
+  /* Alerts keep dark ink on light brand surfaces in both schemes. Watermelon
+   * is only a border, never a background for small white text (SPEC §11.1). */
+  --dhw-alert-fg: var(--dhw-carbon); --dhw-danger-border: var(--dhw-watermelon);
+  --dhw-shadow-panel: 0 .7rem 2rem rgb(21 51 98 / 6%);
+  --dhw-shadow-tile: 0 .75rem 1.8rem rgb(21 51 98 / 7%);
+  --dhw-shadow-tile-hover: 0 1rem 2.25rem rgb(21 51 98 / 12%);
+  --dhw-shadow-dialog: 0 1.5rem 4rem rgb(21 51 98 / 28%);
+  --dhw-dialog-backdrop: rgb(21 51 98 / 58%);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -23,5 +53,25 @@
     --dhw-soft: var(--dhw-navy); --dhw-line: var(--dhw-alabaster);
     --dhw-action-bg: var(--dhw-aqua); --dhw-action-fg: var(--dhw-carbon);
     --dhw-focus: var(--dhw-amber); --dhw-danger: var(--dhw-blush); --dhw-link: var(--dhw-aqua);
+    --dhw-heading: var(--dhw-white); --dhw-success: var(--dhw-mint);
+    --dhw-kicker: var(--dhw-aqua); --dhw-action-hover: var(--dhw-alabaster);
+    --dhw-border: var(--dhw-azure); --dhw-border-panel: var(--dhw-azure); --dhw-border-hover: var(--dhw-aqua);
+    --dhw-surface-selection: var(--dhw-navy);
+    --dhw-surface-icon: color-mix(in srgb, var(--dhw-aqua) 20%, var(--dhw-navy));
+    --dhw-icon-ink: var(--dhw-white);
+    /* Dark tints are muted mixes with white ink; bands use the vivid brand
+     * colours and pick the ink with the higher contrast per band. */
+    --dhw-tint-aqua: color-mix(in srgb, var(--dhw-aqua) 25%, var(--dhw-navy));
+    --dhw-tint-azure: color-mix(in srgb, var(--dhw-azure) 25%, var(--dhw-navy));
+    --dhw-tint-amber: color-mix(in srgb, var(--dhw-amber) 20%, var(--dhw-navy));
+    --dhw-tint-blush: color-mix(in srgb, var(--dhw-blush) 20%, var(--dhw-navy));
+    --dhw-band-aqua: var(--dhw-aqua); --dhw-band-azure: var(--dhw-azure);
+    --dhw-band-amber: var(--dhw-amber); --dhw-band-blush: var(--dhw-blush);
+    --dhw-band-ink-azure: var(--dhw-white);
+    --dhw-status-available-bg: var(--dhw-navy); --dhw-status-available-fg: var(--dhw-mint);
+    --dhw-status-planned-bg: var(--dhw-tint-amber); --dhw-status-planned-fg: var(--dhw-amber);
+    --dhw-status-planned-border: var(--dhw-amber);
+    --dhw-shadow-panel: none; --dhw-shadow-tile: none; --dhw-shadow-tile-hover: none; --dhw-shadow-dialog: none;
+    --dhw-dialog-backdrop: color-mix(in srgb, var(--dhw-navy) 85%, transparent);
   }
 }
