@@ -13,6 +13,16 @@
   --dhw-muted: #545760; --dhw-soft: #f7f8f6; --dhw-line: var(--dhw-carbon);
   --dhw-focus: var(--dhw-azure); --dhw-danger: #8b2533; --dhw-link: var(--dhw-azure);
   --dhw-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* AP-02: type scale. rem so text grows with the browser's base size; pixel
+   * values assume 16px. Nothing below 13px. Components use these tokens, never
+   * fixed sizes (tests/blocks-css.test.mjs). */
+  --dhw-text-xs: .8125rem; /* 13px: kicker, status, meta lines */
+  --dhw-text-sm: .875rem;  /* 14px: hints, descriptions, badges */
+  --dhw-text-md: 1rem;     /* 16px: body text */
+  --dhw-text-lg: 1.125rem; /* 18px: card titles */
+  --dhw-text-xl: 1.25rem;  /* 20px: app name, header symbols */
+  /* Fluid page heading: 32px to 48px. */
+  --dhw-text-h1: clamp(2rem, 4vw, 3rem);
   --dhw-radius: .75rem;
   --dhw-menu-shadow: 0 .5rem 1.5rem rgb(21 51 98 / 16%);
   --dhw-action-bg: var(--dhw-navy); --dhw-action-fg: var(--dhw-white);
