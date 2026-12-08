@@ -61,16 +61,24 @@ test('standalone alert actions keep a 44px target', () => {
   assert.match(read(blocksAsset), /\.dhw-alert-action\s*\{[^}]*min-height:\s*44px/);
 });
 
-test('the featured-card arrow is a quiet Navy circle in both schemes', () => {
-  // Owner decision 2026-12-08: back to the pre-#32 look, 2.25rem, Navy with a
-  // white arrow, also in dark mode. Own tokens keep --dhw-action-* for buttons.
-  const rule = stripComments(read(blocksAsset)).match(/\.dhw-card-arrow\s*\{([^}]*)\}/)[1];
+test('the featured-card arrow is a quiet circle: Alabaster light, Navy dark', () => {
+  // Owner decision 2026-12-08: 2.25rem, Alabaster with a Navy arrow in light
+  // mode, Navy with a white arrow in dark mode, slightly darker on hover. Own
+  // tokens keep --dhw-action-* for buttons.
+  const css = stripComments(read(blocksAsset));
+  const rule = css.match(/\.dhw-card-arrow\s*\{([^}]*)\}/)[1];
   assert.match(rule, /width:\s*2\.25rem;\s*height:\s*2\.25rem/);
   assert.match(rule, /background:\s*var\(--dhw-card-arrow-bg\);\s*color:\s*var\(--dhw-card-arrow-fg\)/);
+  assert.match(css, /a\.dhw-card:is\(:hover, :focus-visible\) > \.dhw-card-arrow\s*\{\s*background:\s*var\(--dhw-card-arrow-hover\);\s*\}/);
   const { light, dark } = tokenBlocks();
-  assert.equal(light.get('--dhw-card-arrow-bg'), 'var(--dhw-navy)');
-  assert.equal(light.get('--dhw-card-arrow-fg'), 'var(--dhw-white)');
-  assert.ok(!dark.has('--dhw-card-arrow-bg') && !dark.has('--dhw-card-arrow-fg'));
+  assert.equal(light.get('--dhw-card-arrow-bg'), 'var(--dhw-alabaster)');
+  assert.equal(light.get('--dhw-card-arrow-fg'), 'var(--dhw-navy)');
+  assert.equal(dark.get('--dhw-card-arrow-bg'), 'var(--dhw-navy)');
+  assert.equal(dark.get('--dhw-card-arrow-fg'), 'var(--dhw-white)');
+  // Hover never reaches full Navy in light mode and stays Navy in dark mode.
+  const [lightColor, darkColor] = [scheme(false), scheme(true)];
+  assert.ok(contrast(lightColor('--dhw-card-arrow-hover'), lightColor('--dhw-navy')) > 3);
+  assert.deepEqual(darkColor('--dhw-card-arrow-hover'), darkColor('--dhw-navy'));
 });
 
 test('print restores the light value of every token the dark scheme overrides', () => {
@@ -169,11 +177,11 @@ const TEXT = [
   ['--dhw-status-planned-fg', '--dhw-status-planned-bg'],
   ['--dhw-alert-fg', '--dhw-aqua'], ['--dhw-alert-fg', '--dhw-amber'], ['--dhw-alert-fg', '--dhw-blush'],
   ['--dhw-heading', '--dhw-surface-selection'],
-  // Arrow on the featured-card circle. The circle against the card is not
-  // listed: it is decorative (aria-hidden, the whole card is the link), so
-  // WCAG 1.4.11 does not apply; in dark mode Navy on the card is about 1.2:1
-  // by owner decision.
-  ['--dhw-card-arrow-fg', '--dhw-card-arrow-bg'],
+  // Arrow on the featured-card circle, at rest and on hover. The circle
+  // against the card is not listed: it is decorative (aria-hidden, the whole
+  // card is the link), so WCAG 1.4.11 does not apply; by owner decision it is
+  // about 1.3:1 on the light card and 1.2:1 on the dark card.
+  ['--dhw-card-arrow-fg', '--dhw-card-arrow-bg'], ['--dhw-card-arrow-fg', '--dhw-card-arrow-hover'],
 ];
 const NON_TEXT = [
   ['--dhw-line', '--dhw-bg'], ['--dhw-focus', '--dhw-bg'], ['--dhw-focus', '--dhw-surface'],

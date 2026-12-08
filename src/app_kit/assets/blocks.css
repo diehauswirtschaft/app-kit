@@ -85,6 +85,7 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
   width: 2.25rem; height: 2.25rem; border-radius: 50%;
   background: var(--dhw-card-arrow-bg); color: var(--dhw-card-arrow-fg);
 }
+a.dhw-card:is(:hover, :focus-visible) > .dhw-card-arrow { background: var(--dhw-card-arrow-hover); }
 /* Compact: icon tile beside the text, e.g. external or admin links. */
 .dhw-card-compact {
   display: grid; grid-template-columns: 3.75rem minmax(0, 1fr); align-items: center; gap: 1rem;
@@ -194,5 +195,5 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
   .dhw-alert-success { border-inline-start-color: var(--dhw-success); }
   .dhw-alert-warning { border-inline-start-color: var(--dhw-amber); }
   .dhw-alert-danger { border-inline-start-color: var(--dhw-danger); }
-  .dhw-card-arrow { display: none; }
+  .dhw-card-arrow, a.dhw-card:is(:hover, :focus-visible) > .dhw-card-arrow { display: none; }
 }
