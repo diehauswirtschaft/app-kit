@@ -48,6 +48,15 @@ test('standalone alert actions keep a 44px target', () => {
   assert.match(read(blocksAsset), /\.dhw-alert-action\s*\{[^}]*min-height:\s*44px/);
 });
 
+test('print restores the light value of every token the dark scheme overrides', () => {
+  // Printing from dark mode must not put white headings on white paper.
+  const { light, dark, print } = tokenBlocks();
+  assert.ok(dark.has('--dhw-heading'));
+  for (const key of dark.keys()) {
+    assert.equal(print.get(key), light.get(key), `${key} in @media print`);
+  }
+});
+
 test('visual order follows the DOM and tab order', () => {
   // WCAG 1.3.2 / 2.4.3: no reversed flex direction and no order property.
   assert.doesNotMatch(stripComments(read(blocksAsset)), /-reverse\b|(?:^|[\s;{])order\s*:/);
@@ -60,15 +69,35 @@ test('the blocks keep three fixed breakpoints', () => {
 
 // Resolve tokens.css for one scheme: hex values, var() and the
 // color-mix(in srgb, A p%, B) form tokens.css uses.
-function scheme(dark) {
+// tokens.css split into the top-level :root block and each @media block.
+function tokenBlocks() {
   const css = stripComments(read('src/app_kit/assets/tokens.css'));
-  const [light, rest] = css.split('@media (prefers-color-scheme: dark)');
-  const values = new Map();
-  const collect = (text) => {
-    for (const [, key, value] of text.matchAll(/(--dhw-[a-z0-9-]+):\s*([^;]+);/g)) values.set(key, value.trim());
+  const blocks = [];
+  let depth = 0; let start = 0; let query = null;
+  for (let i = 0; i < css.length; i += 1) {
+    if (css[i] === '{') {
+      if (depth === 0) { query = css.slice(start, i).trim(); start = i + 1; }
+      depth += 1;
+    } else if (css[i] === '}') {
+      depth -= 1;
+      if (depth === 0) { blocks.push({ query, body: css.slice(start, i) }); start = i + 1; }
+    }
+  }
+  const declarations = (body) => new Map(
+    [...body.matchAll(/(--dhw-[a-z0-9-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value.trim()]),
+  );
+  const pick = (q) => {
+    const found = blocks.filter((b) => b.query === q);
+    assert.equal(found.length, 1, `exactly one "${q}" block`);
+    return declarations(found[0].body);
   };
-  collect(light);
-  if (dark) collect(rest);
+  return { light: pick(':root'), dark: pick('@media (prefers-color-scheme: dark)'), print: pick('@media print') };
+}
+
+function scheme(dark) {
+  const blocks = tokenBlocks();
+  const values = new Map(blocks.light);
+  if (dark) for (const [key, value] of blocks.dark) values.set(key, value);
   const hex = (v) => {
     const h = v.slice(1);
     const full = h.length === 3 ? [...h].map((c) => c + c).join('') : h;

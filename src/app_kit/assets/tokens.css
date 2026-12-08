@@ -75,3 +75,31 @@
     --dhw-dialog-backdrop: color-mix(in srgb, var(--dhw-navy) 85%, transparent);
   }
 }
+/* AP-02: printing from dark mode must not put white headings on white paper
+ * (review of #32). Every token the dark scheme overrides gets its light value
+ * back in print; screen values are unchanged. tests/blocks-css.test.mjs keeps
+ * this list complete. */
+@media print {
+  :root {
+    --dhw-bg: var(--dhw-white); --dhw-surface: #f5f1eb; --dhw-fg: var(--dhw-carbon);
+    --dhw-muted: #545760; --dhw-soft: #f7f8f6; --dhw-line: var(--dhw-carbon);
+    --dhw-action-bg: var(--dhw-navy); --dhw-action-fg: var(--dhw-white);
+    --dhw-focus: var(--dhw-azure); --dhw-danger: #8b2533; --dhw-link: var(--dhw-azure);
+    --dhw-heading: var(--dhw-navy); --dhw-success: var(--dhw-emerald);
+    --dhw-kicker: var(--dhw-emerald); --dhw-action-hover: var(--dhw-azure);
+    --dhw-border: var(--dhw-alabaster); --dhw-border-panel: #ded8cf;
+    --dhw-border-hover: #b8c9c3; --dhw-surface-selection: #edf5f2; --dhw-surface-icon: #e5f1ed;
+    --dhw-icon-ink: var(--dhw-navy); --dhw-tint-aqua: var(--dhw-aqua);
+    --dhw-tint-azure: #dbe8f4; --dhw-tint-amber: #ffe78a; --dhw-tint-blush: var(--dhw-blush);
+    --dhw-band-aqua: var(--dhw-tint-aqua); --dhw-band-azure: var(--dhw-tint-azure);
+    --dhw-band-amber: var(--dhw-tint-amber); --dhw-band-blush: var(--dhw-tint-blush);
+    --dhw-band-ink-azure: var(--dhw-navy); --dhw-status-available-bg: #e5f3ec;
+    --dhw-status-available-fg: var(--dhw-emerald); --dhw-status-planned-bg: #fff5c9;
+    --dhw-status-planned-fg: #665200; --dhw-status-planned-border: #e2c437;
+    --dhw-shadow-panel: 0 .7rem 2rem rgb(21 51 98 / 6%);
+    --dhw-shadow-tile: 0 .75rem 1.8rem rgb(21 51 98 / 7%);
+    --dhw-shadow-tile-hover: 0 1rem 2.25rem rgb(21 51 98 / 12%);
+    --dhw-shadow-dialog: 0 1.5rem 4rem rgb(21 51 98 / 28%);
+    --dhw-dialog-backdrop: rgb(21 51 98 / 58%);
+  }
+}
