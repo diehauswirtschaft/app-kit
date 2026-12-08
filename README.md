@@ -247,6 +247,12 @@ verwendest. Alle Farben kommen aus `tokens.css`.
 | Dialog | `dhw-dialog` für das native `<dialog>`, `dhw-dialog-actions` |
 | Hilfsklasse | `dhw-visually-hidden` |
 
+Der Pfeil auf `dhw-card-featured` ist ein dezenter, dekorativer Kreis
+(`aria-hidden`, die ganze Karte ist der Link): hell Alabaster mit Navy-Pfeil,
+dunkel Navy mit weißem Pfeil, beim Hover etwas dunkler. Die Farben kommen aus
+`--dhw-card-arrow-bg`, `-fg` und `-hover`, nicht aus den Button-Tokens
+`--dhw-action-*`.
+
 Schriftgrößen kommen aus einer kleinen Skala in `tokens.css`. Die Werte
 sind in rem, damit die Schrift mit der Grundschrift des Browsers mitwächst.
 Kein Wert liegt unter 13 px.

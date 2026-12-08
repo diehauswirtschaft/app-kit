@@ -46,6 +46,15 @@
   --dhw-band-aqua: var(--dhw-tint-aqua); --dhw-band-azure: var(--dhw-tint-azure);
   --dhw-band-amber: var(--dhw-tint-amber); --dhw-band-blush: var(--dhw-tint-blush);
   --dhw-band-ink: var(--dhw-navy); --dhw-band-ink-azure: var(--dhw-navy);
+  /* Arrow circle on featured cards (owner decision, 2026-12-08): a quiet warm
+   * Alabaster circle with a Navy arrow in light mode, Navy with a white arrow
+   * in dark mode. The Aqua or Navy circle from --dhw-action-* drew too much
+   * attention. Hover darkens it a little, never to full Navy; in dark mode the
+   * mix stays Navy. The circle is decorative, the whole card is the link: the
+   * circle against the card needs no 3:1 (WCAG 1.4.11), the arrow on the
+   * circle keeps 4.5:1 at rest and on hover (tests/blocks-css.test.mjs). */
+  --dhw-card-arrow-bg: var(--dhw-alabaster); --dhw-card-arrow-fg: var(--dhw-navy);
+  --dhw-card-arrow-hover: color-mix(in srgb, var(--dhw-card-arrow-bg) 85%, var(--dhw-navy));
   --dhw-status-available-bg: #e5f3ec; --dhw-status-available-fg: var(--dhw-emerald);
   --dhw-status-planned-bg: #fff5c9; --dhw-status-planned-fg: #665200; --dhw-status-planned-border: #e2c437;
   /* Alerts keep dark ink on light brand surfaces in both schemes. Watermelon
@@ -78,6 +87,7 @@
     --dhw-band-aqua: var(--dhw-aqua); --dhw-band-azure: var(--dhw-azure);
     --dhw-band-amber: var(--dhw-amber); --dhw-band-blush: var(--dhw-blush);
     --dhw-band-ink-azure: var(--dhw-white);
+    --dhw-card-arrow-bg: var(--dhw-navy); --dhw-card-arrow-fg: var(--dhw-white);
     --dhw-status-available-bg: var(--dhw-navy); --dhw-status-available-fg: var(--dhw-mint);
     --dhw-status-planned-bg: var(--dhw-tint-amber); --dhw-status-planned-fg: var(--dhw-amber);
     --dhw-status-planned-border: var(--dhw-amber);
@@ -104,6 +114,7 @@
     --dhw-band-aqua: var(--dhw-tint-aqua); --dhw-band-azure: var(--dhw-tint-azure);
     --dhw-band-amber: var(--dhw-tint-amber); --dhw-band-blush: var(--dhw-tint-blush);
     --dhw-band-ink-azure: var(--dhw-navy); --dhw-status-available-bg: #e5f3ec;
+    --dhw-card-arrow-bg: var(--dhw-alabaster); --dhw-card-arrow-fg: var(--dhw-navy);
     --dhw-status-available-fg: var(--dhw-emerald); --dhw-status-planned-bg: #fff5c9;
     --dhw-status-planned-fg: #665200; --dhw-status-planned-border: #e2c437;
     --dhw-shadow-panel: 0 .7rem 2rem rgb(21 51 98 / 6%);
