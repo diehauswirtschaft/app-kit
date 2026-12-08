@@ -16,8 +16,8 @@ und Konfiguration von app-kit, auch für bestehende Apps.
    Release fest.
 2. Wähle den Adapter für Svelte 5, Vue 3 oder Python/Jinja. Binde die Styles
    einmal für die ganze App ein. Bei JavaScript gilt diese Reihenfolge:
-   `tokens.css`, `header.css`, `base.css`. In Python liefert `design_css()`
-   dieselben drei Dateien in derselben Reihenfolge.
+   `tokens.css`, `header.css`, `base.css`, optional `blocks.css`. In Python
+   liefert `design_css()` alle vier Dateien in derselben Reihenfolge.
 3. Verwende die Routen deiner App. Übergib den aktuellen Pfad, damit die
    Kopfzeile den aktiven Link markieren kann. Lies das Portalziel (`start` oder
    `staging`) aus deiner Deployment-Konfiguration.
@@ -221,6 +221,81 @@ Pfade auf derselben Origin, ohne URL-Parameter oder Fragmente. Die Leiste
 erscheint ab zwei gültigen Registerkarten und zeigt höchstens fünf. Mit
 `stickyTabs: false` (in Python: `sticky_tabs=False`) bleibt die Leiste beim
 Scrollen nicht oben stehen.
+
+## Bausteine: Karte, Panel, Raster, Formular, Hinweis, Dialog
+
+`blocks.css` liefert gemeinsame Bausteine als reine CSS-Klassen. Sie
+funktionieren in Svelte, Vue und Jinja gleich. Binde die Datei in JavaScript
+nach `base.css` ein:
+
+```js
+import '@diehauswirtschaft/app-kit/blocks.css';
+```
+
+In Python ist sie in `design_css()` bereits enthalten. Die Datei setzt keine
+Element-Stile. Bestehende Seiten bleiben deshalb gleich, bis du eine Klasse
+verwendest. Alle Farben kommen aus `tokens.css`.
+
+| Baustein | Klassen |
+| --- | --- |
+| Seitenraster | `dhw-columns` mit `dhw-columns-2`, `-3` oder `-4`; `dhw-split` (zwei gleich breite Spalten, z. B. Eingabe und Erklärung) |
+| Panel | `dhw-panel`, `dhw-kicker` |
+| Karte | `dhw-card` mit `dhw-card-body`, `-title`, `-text`, `-meta`; Varianten `dhw-card-featured` (mit `dhw-card-band` und `dhw-card-arrow`), `dhw-card-compact`, `dhw-card-planned`; Symbolfläche `dhw-card-icon`; Farbton `dhw-tone-aqua`, `-azure`, `-amber`, `-blush` |
+| Status | `dhw-status` mit `dhw-status-available` oder `dhw-status-planned` |
+| Formular | `dhw-form`, `dhw-form-row`, `dhw-field`, `dhw-field-hint`, `dhw-field-error` |
+| Hinweis | `dhw-alert` mit `dhw-alert-info`, `-success`, `-warning`, `-danger`; `dhw-alert-title`; `dhw-alert-action` für einen eigenständigen Link (44 px Zielhöhe) |
+| Dialog | `dhw-dialog` für das native `<dialog>`, `dhw-dialog-actions` |
+| Hilfsklasse | `dhw-visually-hidden` |
+
+Schriftgrößen kommen aus einer kleinen Skala in `tokens.css`. Die Werte
+sind in rem, damit die Schrift mit der Grundschrift des Browsers mitwächst.
+Kein Wert liegt unter 13 px.
+
+| Token | Größe bei 16 px Grundschrift |
+| --- | --- |
+| `--dhw-text-xs` | 13 px |
+| `--dhw-text-sm` | 14 px |
+| `--dhw-text-md` | 16 px |
+| `--dhw-text-lg` | 18 px |
+| `--dhw-text-xl` | 20 px |
+| `--dhw-text-h1` | 32 bis 48 px, fluid |
+
+Verwende in deiner App `font-size: var(--dhw-text-sm)` statt fester Werte.
+
+Das Raster hat drei feste Breakpoints. Unter 72rem werden drei oder vier
+Spalten zu zwei. Unter 50rem steht alles in einer Spalte, und Karten werden zu
+kompakten Zeilen. Unter 38rem stapeln sich Formularzeilen und Dialogknöpfe.
+
+```html
+<div class="dhw-columns dhw-columns-3">
+  <a class="dhw-card dhw-card-compact" href="/dokumente">
+    <span class="dhw-card-icon" aria-hidden="true"><svg>…</svg></span>
+    <span class="dhw-card-body">
+      <strong class="dhw-card-title">Dokumente</strong>
+      <span class="dhw-card-text">Protokolle und Vorlagen.</span>
+    </span>
+  </a>
+</div>
+
+<div class="dhw-alert dhw-alert-danger" role="alert">
+  <p class="dhw-alert-title"><span class="dhw-visually-hidden">Fehler:</span>
+    Das hat nicht geklappt.</p>
+</div>
+
+<div class="dhw-field">
+  <label for="name">Name</label>
+  <input id="name" aria-invalid="true" aria-describedby="name-fehler">
+  <p class="dhw-field-error" id="name-fehler">Bitte gib einen Namen ein.</p>
+</div>
+```
+
+Nenne Status und Hinweisart immer als Text. Farbe allein reicht nicht.
+Verwende `role="alert"` nur für Fehler, sonst `role="status"`. Eine Karte mit
+`dhw-card-planned` ist kein Link. Öffne einen Dialog mit `showModal()`. Dann
+übernimmt der Browser Fokus, Escape und den inerten Hintergrund. Alle
+Bausteine zeigt die [Demo-Seite](docs/bausteine/index.html). Starte dafür im
+Repository einen lokalen Webserver, zum Beispiel
+`python3 -m http.server --bind 127.0.0.1`, und öffne `/docs/bausteine/`.
 
 ## Optional: Serverseitige Anmeldung mit OIDC (Python und Node/SvelteKit)
 

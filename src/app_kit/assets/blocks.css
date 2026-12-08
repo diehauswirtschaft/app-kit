@@ -1,0 +1,198 @@
+/* AP-02 (Strang D): shared content blocks for Svelte, Vue and Jinja.
+ * Classes only, no element selectors: loading this file changes nothing until
+ * markup opts in, so existing apps keep their look. Colours come from
+ * tokens.css only. Load after tokens.css, header.css and base.css.
+ *
+ * Fixed breakpoints (custom properties cannot be used in media queries):
+ *   72rem  wide grids drop from 3-4 to 2 columns
+ *   50rem  single column; cards turn into compact rows
+ *   38rem  form rows and dialog actions stack */
+
+.dhw-visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* Page grid. --dhw-columns is internal; pick a modifier class instead. */
+.dhw-columns {
+  --dhw-columns: 1;
+  display: grid; gap: 1.15rem; align-items: start;
+  grid-template-columns: repeat(var(--dhw-columns), minmax(0, 1fr));
+}
+.dhw-columns-2 { --dhw-columns: 2; }
+.dhw-columns-3 { --dhw-columns: 3; }
+.dhw-columns-4 { --dhw-columns: 4; }
+/* Main content beside a narrower aside (forms with an explanation). */
+.dhw-split {
+  display: grid; gap: 1.25rem; align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Panel: a framed section of a page. */
+.dhw-panel {
+  min-width: 0; padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--dhw-border); border-radius: 1.25rem;
+  background: var(--dhw-bg); color: var(--dhw-fg); box-shadow: var(--dhw-shadow-panel);
+}
+.dhw-panel > :first-child { margin-top: 0; }
+.dhw-panel > :last-child { margin-bottom: 0; }
+.dhw-panel :is(h2, h3) { color: var(--dhw-heading); }
+.dhw-kicker + :is(h2, h3) { margin-top: 0; }
+.dhw-kicker {
+  margin: 0 0 .35rem; color: var(--dhw-kicker);
+  font-size: var(--dhw-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+}
+
+/* Card / tile. A card that is a link lifts on hover; a planned card is not
+ * interactive and must not be a link. Status is always spelled out as text,
+ * colour only supports it (SPEC §11.4). */
+.dhw-card {
+  position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  border: 1px solid var(--dhw-border); border-radius: 1rem;
+  background: var(--dhw-bg); color: var(--dhw-fg); box-shadow: var(--dhw-shadow-tile);
+  text-decoration: none;
+}
+a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-shadow-tile-hover); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  a.dhw-card { transition: transform .15s ease, box-shadow .15s ease; }
+  a.dhw-card:hover { transform: translateY(-2px); }
+}
+.dhw-card-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; padding: 1.2rem; }
+.dhw-card-title { margin: 0 0 .4rem; color: var(--dhw-heading); font-size: var(--dhw-text-lg); font-weight: 700; line-height: 1.15; }
+.dhw-card-text { margin: 0; color: var(--dhw-muted); font-size: var(--dhw-text-sm); }
+.dhw-card-meta { margin-top: auto; padding-top: .8rem; color: var(--dhw-link); font-size: var(--dhw-text-xs); font-weight: 700; }
+
+/* Coloured band on top of a featured card, or a square icon tile. Icons are
+ * decorative (aria-hidden); the tone classes pick a surface and its ink. */
+.dhw-card-band, .dhw-card-icon {
+  display: grid; flex: 0 0 auto; place-items: center;
+  background: var(--dhw-surface-icon); color: var(--dhw-icon-ink);
+}
+.dhw-card-band { height: 6.5rem; }
+.dhw-card-band > svg { width: 3.1rem; height: 3.1rem; }
+.dhw-card-icon { width: 3.75rem; height: 3.75rem; border-radius: 1rem; }
+.dhw-card-icon > svg { width: 1.8rem; height: 1.8rem; }
+.dhw-tone-aqua { background: var(--dhw-band-aqua); color: var(--dhw-band-ink); }
+.dhw-tone-azure { background: var(--dhw-band-azure); color: var(--dhw-band-ink-azure); }
+.dhw-tone-amber { background: var(--dhw-band-amber); color: var(--dhw-band-ink); }
+.dhw-tone-blush { background: var(--dhw-band-blush); color: var(--dhw-band-ink); }
+
+/* Featured: band, text and an arrow; the main entry points of an overview. */
+.dhw-card-featured { min-height: 18rem; }
+.dhw-card-featured .dhw-card-body { padding-right: 3.8rem; }
+.dhw-card-arrow {
+  position: absolute; right: 1rem; bottom: 1rem; display: grid; place-items: center;
+  width: 2.25rem; height: 2.25rem; border-radius: 50%;
+  background: var(--dhw-action-bg); color: var(--dhw-action-fg);
+}
+/* Compact: icon tile beside the text, e.g. external or admin links. */
+.dhw-card-compact {
+  display: grid; grid-template-columns: 3.75rem minmax(0, 1fr); align-items: center; gap: 1rem;
+  min-height: 8.5rem; padding: 1.2rem; border-color: var(--dhw-aqua);
+}
+.dhw-card-compact .dhw-card-body { padding: 0; }
+.dhw-card-compact .dhw-card-icon:not([class*="dhw-tone-"]) { border: 1px solid var(--dhw-aqua); background: var(--dhw-bg); }
+/* Planned: not usable yet, dashed and static. */
+.dhw-card-planned { align-items: flex-start; gap: 1rem; min-height: 13rem; padding: 1.4rem; border-style: dashed; }
+.dhw-card-planned .dhw-card-body { padding: 0; }
+.dhw-card-planned .dhw-card-meta { color: var(--dhw-muted); }
+
+/* Status pill; always contains the status as text. */
+.dhw-status {
+  display: inline-flex; align-items: center; gap: .4rem; margin-bottom: .5rem; padding: .35rem .55rem;
+  border: 1px solid transparent; border-radius: 999px;
+  font-size: var(--dhw-text-xs); font-weight: 700; letter-spacing: .05em; line-height: 1; text-transform: uppercase;
+}
+.dhw-status-available { background: var(--dhw-status-available-bg); color: var(--dhw-status-available-fg); }
+.dhw-status-planned { border-color: var(--dhw-status-planned-border); background: var(--dhw-status-planned-bg); color: var(--dhw-status-planned-fg); }
+
+/* Form rows. base.css styles the controls; these classes only arrange them.
+ * Errors are text next to the field, linked with aria-describedby. */
+.dhw-form { display: grid; gap: 1rem; }
+.dhw-field { display: grid; gap: .35rem; min-width: 0; align-content: start; }
+.dhw-field > label, .dhw-field > .dhw-field-label { margin: 0; color: var(--dhw-heading); font-weight: 700; }
+.dhw-field-hint { margin: 0; color: var(--dhw-muted); font-size: var(--dhw-text-sm); }
+.dhw-field-error { margin: 0; color: var(--dhw-danger); font-size: var(--dhw-text-sm); font-weight: 700; }
+.dhw-field :is(input, select, textarea)[aria-invalid="true"] { border: 2px solid var(--dhw-danger); }
+.dhw-form-row { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 1rem; align-items: start; }
+
+/* Alert. role="status" for info/success/warning, role="alert" for errors.
+ * Dark ink on light brand surfaces in both schemes; the tone is named in
+ * text (e.g. a visually hidden "Fehler:"), never by colour alone. */
+.dhw-alert {
+  /* AP-02: Azure and Amber rings fail 3:1 on these pastel surfaces; Navy
+   * keeps at least 6.38:1 on all four (WCAG 2.4.13 / 1.4.11). */
+  --dhw-focus: var(--dhw-navy);
+  margin: 0 0 1rem; padding: .75rem 1rem;
+  border-left: 6px solid var(--dhw-emerald); border-radius: var(--dhw-radius);
+  background: var(--dhw-aqua); color: var(--dhw-alert-fg);
+}
+.dhw-alert > :last-child { margin-bottom: 0; }
+.dhw-alert a { color: inherit; font-weight: 700; }
+/* A standalone action link gets a 44px target (WCAG 2.5.8 exempts inline
+ * links; the project asks for 44px on every standalone control). */
+.dhw-alert-action { display: inline-flex; align-items: center; min-height: 44px; }
+.dhw-alert-title { margin: 0; font-weight: 700; }
+.dhw-alert-title + * { margin-top: .25rem; }
+.dhw-alert-success { border-left-color: var(--dhw-mint); }
+.dhw-alert-warning { border-left-color: var(--dhw-carbon); background: var(--dhw-amber); }
+.dhw-alert-danger { border-left-color: var(--dhw-danger-border); background: var(--dhw-blush); }
+
+/* Native modal <dialog>: showModal() moves focus in, makes the page inert,
+ * closes on Escape and restores focus. Do not rebuild that with a div. */
+.dhw-dialog {
+  width: min(36rem, calc(100% - 2rem)); padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--dhw-border); border-radius: var(--dhw-radius);
+  background: var(--dhw-bg); color: var(--dhw-fg); box-shadow: var(--dhw-shadow-dialog);
+}
+.dhw-dialog::backdrop { background: var(--dhw-dialog-backdrop); }
+.dhw-dialog > :first-child { margin-top: 0; }
+.dhw-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+
+@media (max-width: 72rem) {
+  .dhw-columns-3, .dhw-columns-4 { --dhw-columns: 2; }
+}
+@media (max-width: 50rem) {
+  .dhw-columns, .dhw-columns-2, .dhw-columns-3, .dhw-columns-4 { --dhw-columns: 1; }
+  .dhw-split { grid-template-columns: minmax(0, 1fr); }
+  /* Every card becomes a compact row with a small icon. */
+  .dhw-card {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center;
+    gap: .625rem; min-height: 4.5rem; padding: .625rem .75rem;
+  }
+  .dhw-card-band, .dhw-card-icon { width: 2.5rem; height: 2.5rem; border-radius: .625rem; }
+  .dhw-card-band > svg, .dhw-card-icon > svg { width: 1.5rem; height: 1.5rem; }
+  .dhw-card .dhw-card-body { padding: 0; line-height: 1.35; overflow-wrap: anywhere; }
+  .dhw-card-title { margin-bottom: .2rem; }
+  .dhw-card-meta { padding-top: .3rem; }
+  .dhw-card-arrow { display: none; }
+}
+@media (max-width: 38rem) {
+  .dhw-form-row { grid-auto-flow: row; }
+  /* Same order on screen as in the tab sequence (WCAG 2.4.3, 1.3.2). */
+  .dhw-dialog-actions { flex-direction: column; align-items: stretch; }
+}
+@media print {
+  /* AP-02 (Stefan): leave paper white and skip shadows. Use thin accents
+   * instead of filled bands so the tones stay recognizable without toner-heavy areas.
+   * tests/blocks-css.test.mjs derives this list from the screen rules. */
+  .dhw-panel, .dhw-card, a.dhw-card:hover, .dhw-dialog, .dhw-dialog::backdrop,
+  .dhw-card-band, .dhw-card-icon, .dhw-alert,
+  .dhw-tone-aqua, .dhw-tone-azure, .dhw-tone-amber, .dhw-tone-blush,
+  .dhw-status-available, .dhw-status-planned, .dhw-alert-warning, .dhw-alert-danger {
+    background: none; box-shadow: none;
+  }
+  .dhw-panel, .dhw-card { break-inside: avoid; }
+  .dhw-card-band { width: auto; height: 0; align-self: stretch; grid-column: 1 / -1; border-top: 2px solid var(--dhw-azure); border-radius: 0; }
+  .dhw-card-band.dhw-tone-aqua { border-top-color: var(--dhw-emerald); }
+  .dhw-card-band.dhw-tone-amber { border-top-color: var(--dhw-amber); }
+  .dhw-card-band.dhw-tone-blush { border-top-color: var(--dhw-danger); }
+  .dhw-card-band > * { display: none; }
+  .dhw-card-icon { border: 1px solid var(--dhw-border); }
+  .dhw-status, .dhw-status-available, .dhw-status-planned { border-color: currentColor; }
+  .dhw-alert { border: 1px solid var(--dhw-line); border-inline-start: 2px solid var(--dhw-emerald); }
+  .dhw-alert-success { border-inline-start-color: var(--dhw-success); }
+  .dhw-alert-warning { border-inline-start-color: var(--dhw-amber); }
+  .dhw-alert-danger { border-inline-start-color: var(--dhw-danger); }
+  .dhw-card-arrow { display: none; }
+}

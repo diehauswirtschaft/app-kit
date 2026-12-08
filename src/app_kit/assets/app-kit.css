@@ -8,7 +8,7 @@ a { color: var(--dhw-link); text-underline-offset: .2em; }
 .dhw-skip:focus { top: 1rem; }
 .dhw-main { max-width: 90rem; margin: 0 auto; padding: clamp(2rem, 4vw, 3.75rem) clamp(1rem, 4vw, 4.5rem) 4rem; }
 h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
-h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; }
+h1 { font-size: var(--dhw-text-h1); font-weight: 700; }
 h2 { margin-top: 2rem; font-weight: 700; }
 button, input, textarea, select, .dhw-button { font: inherit; border-radius: var(--dhw-radius); }
 button, .dhw-button { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: .65rem 1rem; border: 1px solid var(--dhw-line); color: var(--dhw-fg); background: var(--dhw-bg); cursor: pointer; text-decoration: none; }
@@ -30,8 +30,8 @@ textarea { min-height: 18rem; resize: vertical; line-height: 1.5; }
 .dhw-document pre { overflow-x: auto; }
 .dhw-document img { display: none; }
 .dhw-document blockquote { border-left: 3px solid var(--dhw-line); padding-left: 1rem; margin-left: 0; }
-.dhw-badge { border: 1px solid var(--dhw-line); padding: .1rem .4rem; font-size: .875rem; }
+.dhw-badge { border: 1px solid var(--dhw-line); padding: .1rem .4rem; font-size: var(--dhw-text-sm); }
 fieldset { min-width: 0; border: 1px solid var(--dhw-line); margin: 1rem 0; padding: 1rem; }
 legend { padding: 0 .4rem; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
-@media print { :root { color-scheme: light; --dhw-bg: #fff; --dhw-surface: #fff; --dhw-fg: #181a20; --dhw-line: #181a20; --dhw-muted: #545760; } .dhw-header, .dhw-actions, .dhw-skip { display: none; } .dhw-main { max-width: none; margin: 0; padding: 0; } a { color: inherit; } }
+@media print { :root { color-scheme: light; --dhw-bg: #fff; --dhw-surface: #fff; --dhw-fg: #181a20; --dhw-line: #181a20; --dhw-muted: #545760; } .dhw-header, .dhw-actions, .dhw-skip { display: none; } .dhw-main { max-width: none; margin: 0; padding: 0; } a { color: var(--dhw-link); text-decoration: underline; } .dhw-notice, button:hover, .dhw-button:hover, .dhw-primary, .dhw-primary:hover { background: none; } .dhw-primary, .dhw-primary:hover { color: var(--dhw-fg); border-color: var(--dhw-line); } }
