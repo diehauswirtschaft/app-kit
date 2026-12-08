@@ -247,6 +247,21 @@ verwendest. Alle Farben kommen aus `tokens.css`.
 | Dialog | `dhw-dialog` für das native `<dialog>`, `dhw-dialog-actions` |
 | Hilfsklasse | `dhw-visually-hidden` |
 
+Schriftgrößen kommen aus einer kleinen Skala in `tokens.css`. Die Werte
+sind in rem, damit die Schrift mit der Grundschrift des Browsers mitwächst.
+Kein Wert liegt unter 13 px.
+
+| Token | Größe bei 16 px Grundschrift |
+| --- | --- |
+| `--dhw-text-xs` | 13 px |
+| `--dhw-text-sm` | 14 px |
+| `--dhw-text-md` | 16 px |
+| `--dhw-text-lg` | 18 px |
+| `--dhw-text-xl` | 20 px |
+| `--dhw-text-h1` | 32 bis 48 px, fluid |
+
+Verwende in deiner App `font-size: var(--dhw-text-sm)` statt fester Werte.
+
 Das Raster hat drei feste Breakpoints. Unter 72rem werden drei oder vier
 Spalten zu zwei. Unter 50rem steht alles in einer Spalte, und Karten werden zu
 kompakten Zeilen. Unter 38rem stapeln sich Formularzeilen und Dialogknöpfe.
