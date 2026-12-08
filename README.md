@@ -238,7 +238,7 @@ verwendest. Alle Farben kommen aus `tokens.css`.
 
 | Baustein | Klassen |
 | --- | --- |
-| Seitenraster | `dhw-columns` mit `dhw-columns-2`, `-3` oder `-4`; `dhw-split` (Inhalt und Randspalte) |
+| Seitenraster | `dhw-columns` mit `dhw-columns-2`, `-3` oder `-4`; `dhw-split` (zwei gleich breite Spalten, z. B. Eingabe und Erklärung) |
 | Panel | `dhw-panel`, `dhw-kicker` |
 | Karte | `dhw-card` mit `dhw-card-body`, `-title`, `-text`, `-meta`; Varianten `dhw-card-featured` (mit `dhw-card-band` und `dhw-card-arrow`), `dhw-card-compact`, `dhw-card-planned`; Symbolfläche `dhw-card-icon`; Farbton `dhw-tone-aqua`, `-azure`, `-amber`, `-blush` |
 | Status | `dhw-status` mit `dhw-status-available` oder `dhw-status-planned` |
