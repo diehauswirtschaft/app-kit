@@ -256,3 +256,67 @@ test('font sizes come from tokens.css only, and the scale stays at 13px or above
     assert.ok(Number(min[1]) >= 0.8125, `${key} is at least 13px`);
   }
 });
+
+// Print is always light (AP-02, Stefan): no filled surfaces, no shadows,
+// dark text on white. Rules with their enclosing @media query.
+function rules(path) {
+  const css = stripComments(read(path));
+  const out = [];
+  const stack = [];
+  let start = 0;
+  for (let i = 0; i < css.length; i += 1) {
+    if (css[i] === '{') {
+      const head = css.slice(start, i).trim();
+      stack.push(head);
+      start = i + 1;
+    } else if (css[i] === '}') {
+      const head = stack.pop();
+      const body = css.slice(start, i);
+      if (head && !head.startsWith('@')) {
+        const declarations = new Map(body.split(';').map((d) => d.split(/:(.*)/s).map((x) => x?.trim()))
+          .filter(([key, value]) => key && value));
+        out.push({ media: stack.filter((h) => h.startsWith('@media')).join(' '), selectors: head.split(/,(?![^(]*\))/).map((x) => x.trim()), declarations });
+      }
+      start = i + 1;
+    }
+  }
+  return out;
+}
+
+test('print shows no filled surfaces, no shadows and no light text', () => {
+  const sheets = ['src/app_kit/assets/app-kit.css', 'src/app_kit/assets/blocks.css'];
+  const all = sheets.flatMap(rules);
+  const print = all.filter((r) => r.media.includes('print'));
+  const screen = all.filter((r) => !r.media.includes('print'));
+  const printRule = (selector, check) => print.some((r) => r.selectors.includes(selector) && check(r.declarations));
+  const hidden = (d) => d.get('display') === 'none';
+  // White in print: app-kit.css resets these tokens to #fff.
+  const whiteFill = /^(?:none|transparent|var\(--dhw-bg\)|var\(--dhw-surface\))$/;
+  const white = [255, 255, 255];
+  const light = scheme(false); // print uses the light values (see the print token test)
+
+  for (const { selectors, declarations } of screen) {
+    for (const selector of selectors) {
+      if (/:hover|:focus|::backdrop/.test(selector)) continue; // never printed
+      const fill = declarations.get('background') ?? declarations.get('background-color');
+      if (fill && !whiteFill.test(fill)) {
+        assert.ok(printRule(selector, (d) => hidden(d) || /^(?:none|transparent)$/.test(d.get('background') ?? '')),
+          `${selector} { background: ${fill} } needs background: none in print`);
+      }
+      const shadow = declarations.get('box-shadow');
+      if (shadow && shadow !== 'none') {
+        assert.ok(printRule(selector, (d) => hidden(d) || d.get('box-shadow') === 'none'),
+          `${selector} { box-shadow } needs box-shadow: none in print`);
+      }
+      const ink = declarations.get('color')?.match(/^var\((--dhw-[a-z0-9-]+)\)$/);
+      if (ink && contrast(light(ink[1]), white) < 4.5) {
+        assert.ok(printRule(selector, (d) => hidden(d) || d.has('color')),
+          `${selector} { color: ${ink[1]} } is too light for paper`);
+      }
+    }
+  }
+  // The page itself and the header.
+  const base = stripComments(read('src/app_kit/assets/app-kit.css'));
+  assert.match(base, /@media print\s*\{\s*:root\s*\{[^}]*--dhw-bg:\s*#fff;[^}]*--dhw-surface:\s*#fff;/);
+  assert.match(stripComments(read('src/app_kit/assets/header.css')), /@media print\s*\{\s*\.dhw-header\s*\{\s*display:\s*none;/);
+});
