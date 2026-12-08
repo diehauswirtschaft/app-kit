@@ -129,6 +129,9 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
 }
 .dhw-alert > :last-child { margin-bottom: 0; }
 .dhw-alert a { color: inherit; font-weight: 700; }
+/* A standalone action link gets a 44px target (WCAG 2.5.8 exempts inline
+ * links; the project asks for 44px on every standalone control). */
+.dhw-alert-action { display: inline-flex; align-items: center; min-height: 44px; }
 .dhw-alert-title { margin: 0; font-weight: 700; }
 .dhw-alert-title + * { margin-top: .25rem; }
 .dhw-alert-success { border-left-color: var(--dhw-mint); }

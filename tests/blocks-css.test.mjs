@@ -44,6 +44,10 @@ test('blocks use tokens only and opt in by class, never by element', () => {
   }
 });
 
+test('standalone alert actions keep a 44px target', () => {
+  assert.match(read(blocksAsset), /\.dhw-alert-action\s*\{[^}]*min-height:\s*44px/);
+});
+
 test('visual order follows the DOM and tab order', () => {
   // WCAG 1.3.2 / 2.4.3: no reversed flex direction and no order property.
   assert.doesNotMatch(stripComments(read(blocksAsset)), /-reverse\b|(?:^|[\s;{])order\s*:/);

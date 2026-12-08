@@ -243,7 +243,7 @@ verwendest. Alle Farben kommen aus `tokens.css`.
 | Karte | `dhw-card` mit `dhw-card-body`, `-title`, `-text`, `-meta`; Varianten `dhw-card-featured` (mit `dhw-card-band` und `dhw-card-arrow`), `dhw-card-compact`, `dhw-card-planned`; Symbolfläche `dhw-card-icon`; Farbton `dhw-tone-aqua`, `-azure`, `-amber`, `-blush` |
 | Status | `dhw-status` mit `dhw-status-available` oder `dhw-status-planned` |
 | Formular | `dhw-form`, `dhw-form-row`, `dhw-field`, `dhw-field-hint`, `dhw-field-error` |
-| Hinweis | `dhw-alert` mit `dhw-alert-info`, `-success`, `-warning`, `-danger`; `dhw-alert-title` |
+| Hinweis | `dhw-alert` mit `dhw-alert-info`, `-success`, `-warning`, `-danger`; `dhw-alert-title`; `dhw-alert-action` für einen eigenständigen Link (44 px Zielhöhe) |
 | Dialog | `dhw-dialog` für das native `<dialog>`, `dhw-dialog-actions` |
 | Hilfsklasse | `dhw-visually-hidden` |
 
