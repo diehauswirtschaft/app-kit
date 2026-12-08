@@ -173,17 +173,26 @@ a.dhw-card:hover { border-color: var(--dhw-border-hover); box-shadow: var(--dhw-
   .dhw-dialog-actions { flex-direction: column; align-items: stretch; }
 }
 @media print {
-  /* AP-02 (Stefan): print is always light. No filled surfaces, no shadows,
-   * dark text on white; tones and states stay readable as text and outlines.
+  /* AP-02 (Stefan): leave paper white and skip shadows. Use thin accents
+   * instead of filled bands so the tones stay recognizable without toner-heavy areas.
    * tests/blocks-css.test.mjs derives this list from the screen rules. */
-  .dhw-panel, .dhw-card, .dhw-dialog, .dhw-card-band, .dhw-card-icon, .dhw-alert,
+  .dhw-panel, .dhw-card, a.dhw-card:hover, .dhw-dialog, .dhw-dialog::backdrop,
+  .dhw-card-band, .dhw-card-icon, .dhw-alert,
   .dhw-tone-aqua, .dhw-tone-azure, .dhw-tone-amber, .dhw-tone-blush,
   .dhw-status-available, .dhw-status-planned, .dhw-alert-warning, .dhw-alert-danger {
     background: none; box-shadow: none;
   }
   .dhw-panel, .dhw-card { break-inside: avoid; }
+  .dhw-card-band { width: auto; height: 0; align-self: stretch; grid-column: 1 / -1; border-top: 2px solid var(--dhw-azure); border-radius: 0; }
+  .dhw-card-band.dhw-tone-aqua { border-top-color: var(--dhw-emerald); }
+  .dhw-card-band.dhw-tone-amber { border-top-color: var(--dhw-amber); }
+  .dhw-card-band.dhw-tone-blush { border-top-color: var(--dhw-danger); }
+  .dhw-card-band > * { display: none; }
   .dhw-card-icon { border: 1px solid var(--dhw-border); }
   .dhw-status, .dhw-status-available, .dhw-status-planned { border-color: currentColor; }
-  .dhw-alert { border: 1px solid var(--dhw-line); border-left-width: 6px; }
+  .dhw-alert { border: 1px solid var(--dhw-line); border-inline-start: 2px solid var(--dhw-emerald); }
+  .dhw-alert-success { border-inline-start-color: var(--dhw-success); }
+  .dhw-alert-warning { border-inline-start-color: var(--dhw-amber); }
+  .dhw-alert-danger { border-inline-start-color: var(--dhw-danger); }
   .dhw-card-arrow { display: none; }
 }

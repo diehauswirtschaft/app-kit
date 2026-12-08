@@ -257,8 +257,8 @@ test('font sizes come from tokens.css only, and the scale stays at 13px or above
   }
 });
 
-// Print is always light (AP-02, Stefan): no filled surfaces, no shadows,
-// dark text on white. Rules with their enclosing @media query.
+// Print is always light (AP-02, Stefan): no solid coloured surfaces or shadows.
+// Links, thin borders and legible ink may retain colour.
 function rules(path) {
   const css = stripComments(read(path));
   const out = [];
@@ -283,7 +283,7 @@ function rules(path) {
   return out;
 }
 
-test('print shows no filled surfaces, no shadows and no light text', () => {
+test('print leaves surfaces white and keeps sparse, legible accents without shadows', () => {
   const sheets = ['src/app_kit/assets/app-kit.css', 'src/app_kit/assets/blocks.css'];
   const all = sheets.flatMap(rules);
   const print = all.filter((r) => r.media.includes('print'));
@@ -291,14 +291,32 @@ test('print shows no filled surfaces, no shadows and no light text', () => {
   const printRule = (selector, check) => print.some((r) => r.selectors.includes(selector) && check(r.declarations));
   const hidden = (d) => d.get('display') === 'none';
   // White in print: app-kit.css resets these tokens to #fff.
-  const whiteFill = /^(?:none|transparent|var\(--dhw-bg\)|var\(--dhw-surface\))$/;
+  const whiteFill = /^(?:none|transparent|#fff(?:fff)?|var\(--dhw-(?:white|bg|surface)\))$/;
   const white = [255, 255, 255];
-  const light = scheme(false); // print uses the light values (see the print token test)
+  const light = scheme(false); // see the print token test
+  const hasReadableInk = (value) => {
+    if (/^(inherit|currentColor)$/.test(value ?? '')) return true;
+    const token = value?.match(/^var\((--dhw-[a-z0-9-]+)\)$/)?.[1];
+    return token !== undefined && contrast(light(token), white) >= 4.5;
+  };
 
+  for (const { selectors, declarations } of print) {
+    if (hidden(declarations)) continue;
+    for (const property of ['background', 'background-color', 'background-image']) {
+      const fill = declarations.get(property);
+      if (fill) assert.match(fill, whiteFill, `${selectors}: print ${property}`);
+    }
+    for (const property of ['box-shadow', 'text-shadow']) {
+      const shadow = declarations.get(property);
+      if (shadow) assert.equal(shadow, 'none', `${selectors}: print ${property}`);
+    }
+    if (declarations.has('color')) {
+      assert.ok(hasReadableInk(declarations.get('color')), `${selectors}: print ink needs 4.5:1 on white`);
+    }
+  }
   for (const { selectors, declarations } of screen) {
     for (const selector of selectors) {
-      if (/:hover|:focus|::backdrop/.test(selector)) continue; // never printed
-      const fill = declarations.get('background') ?? declarations.get('background-color');
+      const fill = declarations.get('background') ?? declarations.get('background-color') ?? declarations.get('background-image');
       if (fill && !whiteFill.test(fill)) {
         assert.ok(printRule(selector, (d) => hidden(d) || /^(?:none|transparent)$/.test(d.get('background') ?? '')),
           `${selector} { background: ${fill} } needs background: none in print`);
@@ -308,13 +326,16 @@ test('print shows no filled surfaces, no shadows and no light text', () => {
         assert.ok(printRule(selector, (d) => hidden(d) || d.get('box-shadow') === 'none'),
           `${selector} { box-shadow } needs box-shadow: none in print`);
       }
-      const ink = declarations.get('color')?.match(/^var\((--dhw-[a-z0-9-]+)\)$/);
-      if (ink && contrast(light(ink[1]), white) < 4.5) {
-        assert.ok(printRule(selector, (d) => hidden(d) || d.has('color')),
-          `${selector} { color: ${ink[1]} } is too light for paper`);
+      const ink = declarations.get('color');
+      if (ink && !hasReadableInk(ink)) {
+        assert.ok(printRule(selector, (d) => hidden(d) || hasReadableInk(d.get('color'))),
+          `${selector} { color: ${ink} } is too light for paper`);
       }
     }
   }
+  assert.ok(printRule('.dhw-card-band', (d) => d.get('height') === '0' && /^2px solid var\(/.test(d.get('border-top') ?? '')));
+  assert.ok(printRule('.dhw-alert', (d) => /^2px solid var\(/.test(d.get('border-inline-start') ?? '')));
+  assert.ok(printRule('a', (d) => hasReadableInk(d.get('color')) && d.get('text-decoration') === 'underline'));
   // The page itself and the header.
   const base = stripComments(read('src/app_kit/assets/app-kit.css'));
   assert.match(base, /@media print\s*\{\s*:root\s*\{[^}]*--dhw-bg:\s*#fff;[^}]*--dhw-surface:\s*#fff;/);
