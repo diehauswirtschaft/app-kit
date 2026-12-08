@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- AP-02: static demo of the shared blocks. Fictitious content only; loads the
+     packaged assets relative to the repository, never from a CDN. -->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>App-kit: Bausteine</title>
+  <link rel="stylesheet" href="../../src/app_kit/assets/tokens.css">
+  <link rel="stylesheet" href="../../src/app_kit/assets/header.css">
+  <link rel="stylesheet" href="../../src/app_kit/assets/app-kit.css">
+  <link rel="stylesheet" href="../../src/app_kit/assets/blocks.css">
+</head>
+<body>
+<a class="dhw-skip" href="#inhalt">Zum Inhalt springen</a>
+<main id="inhalt" class="dhw-main">
+  <h1>Bausteine</h1>
+  <p class="dhw-muted">Alle Klassen aus <code>blocks.css</code>, hell und dunkel nach Systemeinstellung.</p>
+
+  <h2>Karten</h2>
+  <div class="dhw-columns dhw-columns-4">
+    <a class="dhw-card dhw-card-featured" href="#karten">
+      <span class="dhw-card-band dhw-tone-aqua" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10.5 12 4l9 6.5V20H3z"/></svg></span>
+      <span class="dhw-card-body">
+        <strong class="dhw-card-title">Hausinfo</strong>
+        <span class="dhw-card-text">Neuigkeiten und Termine im Haus.</span>
+        <small class="dhw-card-meta">3 neue Beiträge</small>
+      </span>
+      <span class="dhw-card-arrow" aria-hidden="true">→</span>
+    </a>
+    <a class="dhw-card dhw-card-featured" href="#karten">
+      <span class="dhw-card-band dhw-tone-azure" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1"/></svg></span>
+      <span class="dhw-card-body">
+        <strong class="dhw-card-title">WLAN</strong>
+        <span class="dhw-card-text">Passwort und Zugang verwalten.</span>
+      </span>
+      <span class="dhw-card-arrow" aria-hidden="true">→</span>
+    </a>
+    <a class="dhw-card dhw-card-featured" href="#karten">
+      <span class="dhw-card-band dhw-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+      <span class="dhw-card-body">
+        <strong class="dhw-card-title">Energie</strong>
+        <span class="dhw-card-text">Verbrauch und Solarstrom.</span>
+      </span>
+      <span class="dhw-card-arrow" aria-hidden="true">→</span>
+    </a>
+    <a class="dhw-card dhw-card-featured" href="#karten">
+      <span class="dhw-card-band dhw-tone-blush" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16v11H8l-4 4z"/></svg></span>
+      <span class="dhw-card-body">
+        <strong class="dhw-card-title">Feedback</strong>
+        <span class="dhw-card-text">Ideen und Fehler melden.</span>
+      </span>
+      <span class="dhw-card-arrow" aria-hidden="true">→</span>
+    </a>
+  </div>
+
+  <div class="dhw-columns dhw-columns-3" style="margin-top: 1.15rem">
+    <a class="dhw-card dhw-card-compact" href="#karten">
+      <span class="dhw-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></span>
+      <span class="dhw-card-body">
+        <strong class="dhw-card-title">Protokoll</strong>
+        <span class="dhw-card-text">Externe App, öffnet in einem neuen Tab.</span>
+      </span>
+    </a>
+    <a class="dhw-card dhw-card-compact" href="#karten">
+      <span class="dhw-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></span>
+      <span class="dhw-card-body">
+        <strong class="dhw-card-title">Verwaltung</strong>
+        <span class="dhw-card-text">Nur für das Admin-Team.</span>
+        <small class="dhw-card-meta">Rolle: Administration</small>
+      </span>
+    </a>
+    <article class="dhw-card dhw-card-planned">
+      <span class="dhw-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span>
+      <span class="dhw-card-body">
+        <span class="dhw-status dhw-status-planned">In Vorbereitung</span>
+        <strong class="dhw-card-title">Raumbuchung</strong>
+        <span class="dhw-card-text">Gemeinschaftsräume reservieren.</span>
+      </span>
+    </article>
+  </div>
+
+  <h2>Panel, Formular und Seitenraster</h2>
+  <div class="dhw-split">
+    <section class="dhw-panel" aria-labelledby="panel-titel">
+      <p class="dhw-kicker">WLAN</p>
+      <h2 id="panel-titel">Passwort ändern</h2>
+      <form class="dhw-form" action="#" onsubmit="return false">
+        <div class="dhw-form-row">
+          <div class="dhw-field">
+            <label for="vorname">Vorname</label>
+            <input id="vorname" autocomplete="given-name" value="Alex">
+          </div>
+          <div class="dhw-field">
+            <label for="nachname">Nachname</label>
+            <input id="nachname" autocomplete="family-name">
+          </div>
+        </div>
+        <div class="dhw-field">
+          <label for="passwort">Neues Passwort</label>
+          <input id="passwort" type="password" aria-invalid="true" aria-describedby="passwort-hinweis passwort-fehler" value="kurz">
+          <p class="dhw-field-hint" id="passwort-hinweis">Mindestens 12 Zeichen.</p>
+          <p class="dhw-field-error" id="passwort-fehler">Das Passwort ist zu kurz.</p>
+        </div>
+        <div class="dhw-actions">
+          <button class="dhw-primary" type="submit">Speichern</button>
+          <button type="button" id="dialog-oeffnen">Zurücksetzen …</button>
+        </div>
+      </form>
+    </section>
+    <aside class="dhw-panel" aria-labelledby="aside-titel">
+      <h3 id="aside-titel">So funktioniert es</h3>
+      <p class="dhw-muted">Das neue Passwort gilt für alle deine Geräte.</p>
+      <p><span class="dhw-status dhw-status-available">2 Geräte</span></p>
+    </aside>
+  </div>
+
+  <h2>Hinweise</h2>
+  <div class="dhw-alert dhw-alert-info" role="status">
+    <p class="dhw-alert-title"><span class="dhw-visually-hidden">Hinweis:</span> Wartung am Samstag</p>
+    <p>Zwischen 8 und 9 Uhr ist das WLAN kurz nicht erreichbar. <a href="#hinweise">Mehr erfahren</a></p>
+  </div>
+  <div class="dhw-alert dhw-alert-success" role="status">
+    <p class="dhw-alert-title"><span class="dhw-visually-hidden">Erfolg:</span> Gespeichert</p>
+  </div>
+  <div class="dhw-alert dhw-alert-warning" role="status">
+    <p class="dhw-alert-title"><span class="dhw-visually-hidden">Warnung:</span> Die Messwerte sind veraltet.</p>
+  </div>
+  <div class="dhw-alert dhw-alert-danger" role="alert">
+    <p class="dhw-alert-title"><span class="dhw-visually-hidden">Fehler:</span> Das hat nicht geklappt.</p>
+    <p>Bitte versuche es später noch einmal.</p>
+  </div>
+
+  <dialog class="dhw-dialog" id="dialog" aria-labelledby="dialog-titel">
+    <h2 id="dialog-titel">Passwort zurücksetzen?</h2>
+    <p>Alle Geräte müssen sich danach neu verbinden.</p>
+    <form method="dialog" class="dhw-dialog-actions">
+      <button value="abbrechen">Abbrechen</button>
+      <button class="dhw-primary" value="ok">Zurücksetzen</button>
+    </form>
+  </dialog>
+</main>
+<script>
+  // Demo only: the native dialog brings focus handling and Escape.
+  document.getElementById('dialog-oeffnen').addEventListener('click', () => {
+    document.getElementById('dialog').showModal();
+  });
+</script>
+</body>
+</html>
