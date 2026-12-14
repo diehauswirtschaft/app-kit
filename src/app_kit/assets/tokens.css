@@ -13,6 +13,11 @@
   --dhw-muted: #545760; --dhw-soft: #f7f8f6; --dhw-line: var(--dhw-carbon);
   --dhw-focus: var(--dhw-azure); --dhw-danger: #8b2533; --dhw-link: var(--dhw-azure);
   --dhw-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* AP-02: one left and right edge for header row, tab row and .dhw-main, so the
+   * logo, the first tab's text and the page content line up at every width. The
+   * 3rem minimum keeps room for the Back control left of the logo (.dhw-back);
+   * up to 44rem the header lays it out inline, see the media query below. */
+  --dhw-page-inset: max(3rem, clamp(1rem, 4vw, 4.5rem));
   /* AP-02: type scale. rem so text grows with the browser's base size; pixel
    * values assume 16px. Nothing below 13px. Components use these tokens, never
    * fixed sizes (tests/blocks-css.test.mjs). */
@@ -66,6 +71,7 @@
   --dhw-shadow-dialog: 0 1.5rem 4rem rgb(21 51 98 / 28%);
   --dhw-dialog-backdrop: rgb(21 51 98 / 58%);
 }
+@media (max-width: 44rem) { :root { --dhw-page-inset: 1rem; } }
 @media (prefers-color-scheme: dark) {
   :root {
     --dhw-bg: #10264a; --dhw-surface: var(--dhw-bg); --dhw-fg: var(--dhw-white); --dhw-muted: var(--dhw-alabaster);
