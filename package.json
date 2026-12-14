@@ -56,7 +56,7 @@
     "./vue/AppHeader.vue": "./vue/AppHeader.vue"
   },
   "dependencies": {
-    "jose": "^6.2.4"
+    "jose": "^6.3.0"
   },
   "peerDependencies": {
     "svelte": "^5.0.0",
