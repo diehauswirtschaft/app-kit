@@ -8,7 +8,7 @@
 .dhw-header [hidden] { display: none !important; }
 /* The desktop back control occupies the existing left gutter, not a new
  * flex column. The brand therefore has the same x-position with/without it. */
-.dhw-header-inner { box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem; width: 100%; max-width: 90rem; min-height: 5.75rem; margin-inline: auto; padding: .85rem max(3rem, clamp(1rem, 4vw, 4.5rem)); }
+.dhw-header-inner { box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem; width: 100%; max-width: 90rem; min-height: 5.75rem; margin-inline: auto; padding: .85rem var(--dhw-page-inset); }
 .dhw-brand-group { position: relative; display: flex; align-items: center; min-width: 0; max-width: 100%; }
 .dhw-header .dhw-brand { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1rem; min-width: 0; max-width: 100%; min-height: 44px; color: inherit; text-decoration: none; }
 /* AP-02: separate portal/app targets retain the previous brand geometry. */
@@ -84,7 +84,9 @@
 .dhw-module-nav-frame[data-dhw-more-right]::after { content: ''; position: absolute; box-sizing: border-box; top: calc(50% - .35rem); width: .7rem; height: .7rem; border: solid currentColor; border-width: 0 2.5px 2.5px 0; pointer-events: none; }
 .dhw-module-nav-frame[data-dhw-more-left]::before { left: .55rem; transform: rotate(135deg); }
 .dhw-module-nav-frame[data-dhw-more-right]::after { right: .55rem; transform: rotate(-45deg); }
-.dhw-header .dhw-module-nav { position: relative; box-sizing: border-box; flex-wrap: nowrap; align-items: stretch; gap: .6rem; overflow-x: auto; width: 100%; max-width: 90rem; margin-inline: auto; padding: 0 .65rem; }
+/* AP-02: the tab row's padding is the page inset minus a tab's own .65rem, so the first
+ * tab's text (not its highlighted box) starts under the logo. */
+.dhw-header .dhw-module-nav { position: relative; box-sizing: border-box; flex-wrap: nowrap; align-items: stretch; gap: .6rem; overflow-x: auto; width: 100%; max-width: 90rem; margin-inline: auto; padding: 0 calc(var(--dhw-page-inset) - .65rem); }
 .dhw-module-nav a { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 100%; overflow-wrap: anywhere; min-height: 44px; padding-inline: .65rem; text-decoration: none; }
 .dhw-module-nav a { position: relative; }
 .dhw-module-nav a + a::before { content: ''; position: absolute; inset-inline-start: -.3rem; inset-block: 30%; width: 1px; background: color-mix(in srgb, var(--dhw-aqua) 68%, currentColor); opacity: .65; pointer-events: none; }
@@ -101,7 +103,7 @@
 .dhw-header .dhw-module-nav .dhw-more-toggle:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .dhw-more-panel { position: absolute; z-index: 1; inset-inline-end: .65rem; top: 100%; box-sizing: border-box; min-width: min(12rem, calc(100% - 1.3rem)); max-width: calc(100% - 1.3rem); padding: .35rem; color: var(--dhw-fg); background: var(--dhw-bg); border: 1px solid var(--dhw-line); border-radius: var(--dhw-radius); box-shadow: var(--dhw-menu-shadow); }
 .dhw-more-panel a { display: flex; min-height: 44px; align-items: center; padding: .35rem .65rem; overflow-wrap: anywhere; }
-.dhw-nav-lock { max-width: 90rem; margin: 0 auto; padding: .25rem 1rem; }
+.dhw-nav-lock { max-width: 90rem; margin: 0 auto; padding: .25rem var(--dhw-page-inset); }
 .dhw-header form { margin: 0; }
 .dhw-profile { position: relative; }
 .dhw-profile > summary { box-sizing: border-box; display: flex; justify-content: center; align-items: center; width: 44px; height: 44px; border: 1px solid currentColor; border-radius: 50%; color: var(--dhw-navy); background: var(--dhw-aqua); cursor: pointer; font-size: var(--dhw-text-sm); font-weight: 700; list-style: none; }
@@ -132,7 +134,7 @@
 /* Svelte/Vue consumers load header.css without app-kit.css; keep the motion guard here too. */
 @media (prefers-reduced-motion: reduce) { .dhw-header *, .dhw-header *::before, .dhw-header *::after { transition: none !important; } }
 @media (max-width: 44rem) {
-  .dhw-header-inner { flex-wrap: nowrap; gap: .5rem; min-height: 4.5rem; padding: .75rem 1rem; }
+  .dhw-header-inner { flex-wrap: nowrap; gap: .5rem; min-height: 4.5rem; padding: .75rem var(--dhw-page-inset); }
   .dhw-brand-group { flex: 1 1 auto; gap: .5rem; }
   .dhw-header .dhw-back { position: static; flex: 0 0 44px; }
   .dhw-header .dhw-brand { flex: 0 1 auto; flex-wrap: nowrap; gap: .5rem; }

@@ -6,7 +6,8 @@ a { color: var(--dhw-link); text-underline-offset: .2em; }
 :focus-visible { outline: 3px solid var(--dhw-focus); outline-offset: 3px; }
 .dhw-skip { position: absolute; top: -6rem; left: 1rem; padding: .75rem; background: var(--dhw-bg); z-index: 10; }
 .dhw-skip:focus { top: 1rem; }
-.dhw-main { max-width: 90rem; margin: 0 auto; padding: clamp(2rem, 4vw, 3.75rem) clamp(1rem, 4vw, 4.5rem) 4rem; }
+/* AP-02: same left and right edge as the header (--dhw-page-inset in tokens.css). */
+.dhw-main { max-width: 90rem; margin: 0 auto; padding: clamp(2rem, 4vw, 3.75rem) var(--dhw-page-inset) 4rem; }
 h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
 h1 { font-size: var(--dhw-text-h1); font-weight: 700; }
 h2 { margin-top: 2rem; font-weight: 700; }
