@@ -14,8 +14,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@a96f8d5f4a241fbff7a7b5eabb4a8b3447f16a4e # v4
+      - uses: github/codeql-action/init@ae92842b0e1a71cb1096410484456aebdbfe6541 # v4
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-      - uses: github/codeql-action/analyze@a96f8d5f4a241fbff7a7b5eabb4a8b3447f16a4e # v4
+      - uses: github/codeql-action/analyze@ae92842b0e1a71cb1096410484456aebdbfe6541 # v4
