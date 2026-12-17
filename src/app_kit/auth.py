@@ -117,6 +117,9 @@ class OIDC:
         self._cache_until = 0
         self._rotation_after = 0
         self._cache_lock = asyncio.Lock()
+        # Exchanged downstream tokens, process memory only: never in the session
+        # row, a cookie or a response (AP-01). Keyed by session digest.
+        self._exchanged: dict[tuple[str, str, str], tuple[str, float]] = {}
 
     @staticmethod
     def digest(value):
@@ -131,9 +134,13 @@ class OIDC:
         except (ValueError, InvalidToken):
             raise AuthError("Invalid server session") from None
 
-    async def bounded_json(self, client, method, url, **kwargs):
+    async def bounded_json(self, client, method, url, *, refusals=(), **kwargs):
         # AP-01/ASI-023: fixed verified issuer endpoints; never redirects/proxies.
         async with asyncio.timeout(8), client.stream(method, url, **kwargs) as response:
+            if response.status_code in refusals:
+                # A deliberate "no" from the provider is not an outage. The body
+                # may name clients or audiences and is never read (ASI-016).
+                raise AuthError("Identity provider refused the request")
             if response.status_code != 200:
                 raise AuthUnavailable("Identity provider unavailable")
             data = bytearray()
@@ -516,6 +523,11 @@ class OIDC:
         if not await self.store.replace_session(self.scope, key, expected, updated):
             return None if needs_refresh else False
         request.state.csrf = payload["csrf"]
+        # Only for exchange() within this request; request.state is never
+        # serialized, rendered or logged by app-kit (AP-01).
+        request.state.app_kit_exchange_source = (
+            key, payload["tokens"]["access_token"], payload["sub"]
+        )
         return principal
 
     async def _refresh_session(self, payload):
@@ -557,11 +569,76 @@ class OIDC:
         ):
             raise AuthError("Invalid request origin or CSRF token")
 
+    async def exchange(self, request: Request, *, audience: str, scope: str) -> str:
+        """RFC 8693: this session's access token for one downstream audience and scope.
+
+        Server-side only, after authenticate() in the same request. The result is
+        checked like any access token (signature, issuer, this app as azp, same
+        person) plus an exact audience and the requested scope: a token that is
+        also valid for this app or another service is no downstream grant. It is
+        cached in process memory until shortly before expiry and dropped on logout.
+        Keycloak needs `audience` as well as `scope`; without it the requester's own
+        audience is carried over into the target token (AP-09, Keycloak 26.6).
+        """
+        if (
+            not isinstance(audience, str)
+            or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", audience)
+            or audience in (self.settings.client_id, self.settings.audience, "account")
+            or not isinstance(scope, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}:[a-z][a-z0-9-]{0,63}", scope)
+        ):
+            raise ValueError("Explicit downstream audience and scope required")
+        source = getattr(request.state, "app_kit_exchange_source", None)
+        if source is None:
+            raise AuthError("No authenticated session")
+        key, subject_token, subject = source
+        entry = (key, audience, scope)
+        cached = self._exchanged.get(entry)
+        if cached is not None and cached[1] > self.clock() + 30:
+            return cached[0]
+        config, _ = await self.provider()
+        async with self.client() as client:
+            tokens = await self.bounded_json(
+                client,
+                "POST",
+                config["token_endpoint"],
+                refusals=(400, 401, 403),
+                data={
+                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                    "subject_token": subject_token,
+                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                    "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                    "audience": audience,
+                    "scope": scope,
+                },
+                auth=(self.settings.client_id, self.secret),
+            )
+        token = tokens.get("access_token")
+        data = await self.claims(token, audience=audience, access=True)
+        audiences = data["aud"] if isinstance(data["aud"], list) else [data["aud"]]
+        scopes = data.get("scope")
+        if (
+            set(audiences) - {audience, "account"}
+            or data["sub"] != subject
+            or not isinstance(scopes, str)
+            or scope not in scopes.split()
+        ):
+            raise AuthError("Exchanged token rejected")
+        if len(self._exchanged) >= 1024:
+            now = self.clock()
+            for stale in [k for k, (_, exp) in self._exchanged.items() if exp <= now + 30]:
+                del self._exchanged[stale]
+            if len(self._exchanged) >= 1024:
+                self._exchanged.clear()
+        self._exchanged[entry] = (token, data["exp"])
+        return token
+
     async def logout(self, request: Request, csrf_value: str | None = None):
         self.require_csrf(request, csrf_value or request.headers.get("x-csrf-token", ""))
-        await self.store.delete_session(
-            self.scope, self.digest(request.cookies.get(self.settings.cookie_name, ""))
-        )
+        key = self.digest(request.cookies.get(self.settings.cookie_name, ""))
+        await self.store.delete_session(self.scope, key)
+        for entry in [entry for entry in self._exchanged if entry[0] == key]:
+            del self._exchanged[entry]
         # Explicit local logout; UI says 'Hier abmelden'. Global back-channel
         # logout is deferred, not simulated with tokens in a redirect URL.
         response = Response(status_code=204)

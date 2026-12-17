@@ -329,6 +329,23 @@ from app_kit.auth import OIDC
 auth = OIDC(settings, store=session_store)
 ```
 
+Einen Fachdienst im Namen der angemeldeten Person aufrufen (Token Exchange nach
+RFC 8693, zum Beispiel das Mitgliederverzeichnis `dhw-member-api`):
+
+```python
+user = await auth.authenticate(request)          # zuerst, in derselben Anfrage
+token = await auth.exchange(request, audience="dhw-member-api", scope="directory:read")
+```
+
+Der getauschte Token bleibt auf dem Server: nicht in der Session, nicht im Cookie,
+nicht in der Antwort. `exchange()` prüft Signatur, die eigene App als `azp`,
+dieselbe Person, die **exakte** Audience und den Scope und hält das Ergebnis bis
+kurz vor Ablauf im Speicher; beim Abmelden wird es verworfen. Verweigert Keycloak
+den Tausch (etwa ohne passende Rolle), wirft es `AuthError`, bei einem Ausfall
+`AuthUnavailable`. In Keycloak braucht der Client dafür Standard Token Exchange
+und den Ziel-Scope als **Optional** Client Scope (Einrichtung beim jeweiligen
+Fachdienst, z. B. `scripts/keycloak-member-api.sh` in dhw-start).
+
 ### Node-/SvelteKit-Backend
 
 ```ts

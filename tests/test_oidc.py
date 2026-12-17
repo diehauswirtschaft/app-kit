@@ -33,6 +33,9 @@ class Provider:
         self.omit_nonce = False
         self.refreshes = 0
         self.jwks_keys = None
+        self.exchanges = []
+        self.exchange_status = 200
+        self.exchange_changes = {}
         self.transport = httpx.MockTransport(self.handle)
 
     def token(self, claims):
@@ -102,6 +105,31 @@ class Provider:
             )
         if request.url.path.endswith("/token"):
             data = parse_qs(request.content.decode())
+            if data["grant_type"] == ["urn:ietf:params:oauth:grant-type:token-exchange"]:
+                self.exchanges.append({**data, "authorization": request.headers.get("authorization")})
+                if self.exchange_status != 200:
+                    return httpx.Response(self.exchange_status, json={"error": "invalid_request"})
+                claims = {
+                    "iss": self.issuer,
+                    "sub": "synthetic-subject",
+                    "iat": int(self.now[0]),
+                    "exp": int(self.now[0]) + 300,
+                    "aud": data["audience"][0],
+                    "azp": "fixture-web",
+                    "typ": "Bearer",
+                    "scope": "profile " + data["scope"][0],
+                    "realm_access": {"roles": ["dhw-member-role"]},
+                    **self.exchange_changes,
+                }
+                return httpx.Response(
+                    200,
+                    json={
+                        "access_token": self.token(claims),
+                        "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                        "token_type": "Bearer",
+                        "expires_in": 300,
+                    },
+                )
             if data["grant_type"] == ["refresh_token"]:
                 self.refreshes += 1
                 self.refresh_entered.set()
@@ -439,3 +467,84 @@ async def test_signature_algorithm_service_allowlist_and_audience(oidc):
         await auth.claims(
             unsigned, audience="fixture-api", access=True, allowed_clients={"fixture-reader"}
         )
+
+
+async def signed_in_request(auth, provider):
+    cookie, _, _ = await sign_in(auth, provider)
+    current = request("/", cookie)
+    assert await auth.authenticate(current) is not None
+    return current, cookie
+
+
+async def test_exchange_downstream_token_cached_and_dropped_on_logout(oidc):
+    auth, provider = oidc
+    current, cookie = await signed_in_request(auth, provider)
+    token = await auth.exchange(current, audience="dhw-member-api", scope="directory:read")
+    call = provider.exchanges[0]
+    assert call["audience"] == ["dhw-member-api"] and call["scope"] == ["directory:read"]
+    assert call["subject_token_type"] == ["urn:ietf:params:oauth:token-type:access_token"]
+    assert call["authorization"].startswith("Basic ")  # confidential client, never a public one
+    claims = await auth.claims(token, audience="dhw-member-api", access=True)
+    assert claims["sub"] == "synthetic-subject"
+    # Cached per session until shortly before expiry: no exchange per request.
+    again = request("/", cookie)
+    await auth.authenticate(again)
+    assert await auth.exchange(again, audience="dhw-member-api", scope="directory:read") == token
+    assert len(provider.exchanges) == 1
+    provider.now[0] += 280
+    await auth.authenticate(again)
+    await auth.exchange(again, audience="dhw-member-api", scope="directory:read")
+    assert len(provider.exchanges) == 2
+    logout = request("/auth/logout", cookie, headers=[(b"origin", b"https://app.example")])
+    await auth.authenticate(logout)
+    await auth.logout(logout, logout.state.csrf)
+    assert auth._exchanged == {}
+
+
+async def test_exchange_refusal_is_not_an_outage(oidc):
+    auth, provider = oidc
+    current, _ = await signed_in_request(auth, provider)
+    provider.exchange_status = 400
+    with pytest.raises(AuthError) as refused:
+        await auth.exchange(current, audience="dhw-member-api", scope="directory:read")
+    assert not isinstance(refused.value, AuthUnavailable)
+    provider.exchange_status = 503
+    with pytest.raises(AuthUnavailable):
+        await auth.exchange(current, audience="dhw-member-api", scope="directory:read")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"aud": ["dhw-member-api", "fixture-web"]},
+        {"aud": "dhw-building-api"},
+        {"sub": "somebody-else"},
+        {"scope": "profile members:read"},
+        {"azp": "fixture-other"},
+        {"typ": "ID"},
+    ],
+)
+async def test_exchange_rejects_tokens_that_are_no_exact_downstream_grant(oidc, changes):
+    auth, provider = oidc
+    current, _ = await signed_in_request(auth, provider)
+    provider.exchange_changes = changes
+    with pytest.raises(AuthError):
+        await auth.exchange(current, audience="dhw-member-api", scope="directory:read")
+    assert auth._exchanged == {}
+
+
+async def test_exchange_needs_session_and_explicit_target(oidc):
+    auth, provider = oidc
+    with pytest.raises(AuthError):
+        await auth.exchange(request("/"), audience="dhw-member-api", scope="directory:read")
+    current, _ = await signed_in_request(auth, provider)
+    for audience, scope in [
+        ("fixture-web", "directory:read"),
+        ("account", "directory:read"),
+        ("dhw-member-api", "directory read"),
+        ("https://x", "directory:read"),
+        ("dhw-member-api", ""),
+    ]:
+        with pytest.raises(ValueError):
+            await auth.exchange(current, audience=audience, scope=scope)
+    assert provider.exchanges == []
