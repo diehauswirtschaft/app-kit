@@ -1130,3 +1130,64 @@ test('AP-09 directory client: real login, signed exchange, exact grant discard o
   assert.equal(provider.state.exchanges.length, 2)
   assert.equal(sameSecret(seen[2], seen[0]), false)
 })
+
+// AP-10: only an explicit opt-in may load code from a second checkout.
+if (process.env.AP10_MEMBER_API) {
+  test('AP-10 directory client against the real compiled member-api', async (t) => {
+    const { memberApi, injectFetch } = await import('./ap10-member-api.mjs')
+    const { DirectoryClient, DirectoryRejected } = await import('../node/directory.js')
+    const origin = 'https://member-api.internal'
+    // A dhw-* client for login and exchange alike; the API's allowlist is
+    // configured independently, never derived from token claims.
+    const { provider, auth, session } = await exchangeFixture(t, {}, 'dhw-test-app')
+    const config = { publicJwk: provider.state.publicJwk, issuer: provider.state.issuer }
+    const allowed = await memberApi({ ...config, clients: ['dhw-test-app'] })
+    t.after(() => allowed.close())
+    const foreign = await memberApi({ ...config, clients: ['dhw-other-app'] })
+    t.after(() => foreign.close())
+    let calls = 0
+    const counted = (api) => {
+      const fetch = injectFetch(api, origin)
+      return (url, init) => {
+        calls++
+        return fetch(url, init)
+      }
+    }
+    const client = new DirectoryClient(auth, { origin, fetch: counted(allowed) })
+    provider.state.exchangeChanges = { realm_access: { roles: ['dhw-member-role'] } }
+
+    const member = await session()
+    const members = await client.members(member.request, { requestId: 'req-members' })
+    assert.deepEqual(members.map(({ given_name: g, family_name: f }) => `${g} ${f}`),
+      ['Erika Beispiel', 'Erika Beispiel'])
+    assert.notEqual(members[0].id, members[1].id)
+    const groups = await client.groups(member.request, { requestId: 'req-groups' })
+    assert.equal(groups.length, 6)
+    // Committee rule: the group role counts, even without the member role.
+    const committee = await client.groupMembers(member.request, 'ag-haus', { requestId: 'req-ag' })
+    assert.equal(committee.length, 2)
+    assert.equal(committee.filter((m) => members.some((x) => x.id === m.id)).length, 1)
+    assert.equal(provider.state.exchanges.length, 1)
+    assert.equal(calls, 3)
+
+    // No member role in the grant: API 403, exactly that grant dropped, no retry.
+    provider.state.exchangeChanges = { realm_access: { roles: [] } }
+    const outsider = await session()
+    const denied = await rejectsWith(client.members(outsider.request, { requestId: 'req-403' }),
+      DirectoryRejected)
+    assert.equal(denied.status, 403)
+    assert.equal(calls, 4)
+    assert.equal(auth._exchanged.size, 1)
+
+    // Client not allowlisted by that API: 401 drops only the member's grant.
+    const other = new DirectoryClient(auth, { origin, fetch: counted(foreign) })
+    const error = await rejectsWith(other.members(member.request, { requestId: 'req-401' }),
+      DirectoryRejected)
+    assert.equal(error.status, 401)
+    assert.equal(calls, 5)
+    assert.equal(auth._exchanged.size, 0)
+    provider.state.exchangeChanges = { realm_access: { roles: ['dhw-member-role'] } }
+    await client.members(member.request, { requestId: 'req-again' })
+    assert.equal(provider.state.exchanges.length, 3)
+  })
+}
