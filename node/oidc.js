@@ -11,10 +11,13 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { CompactEncrypt, compactDecrypt, decodeProtectedHeader, importJWK, jwtVerify } from 'jose'
 import { readSecret } from './secrets.js'
+import { AuthError, AuthUnavailable, providerJson } from './provider-http.js'
+import { TARGET_EXPIRY_RESERVE_SECONDS, createTargetExchange } from './exchange.js'
+
+export { AuthError, AuthUnavailable }
 
 const OPAQUE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
 const SESSION_KEY_RE = /^[A-Za-z0-9_-]{43}=?$/
-const MAX_JSON_BYTES = 131072
 const MAX_TOKEN_LENGTH = 32768
 // AP-01 defaults aligned with Python src/app_kit/auth.py: bounded per-app store
 // capacity, explicit OIDC scopes, 30s login/refresh clock tolerance (ADR-0003's
@@ -27,23 +30,13 @@ const REFRESH_CLAIM_SECONDS = 30
 const PRIVATE_JWK_FIELDS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k']
 const FORBIDDEN_JWT_HEADERS = ['jku', 'jwk', 'x5u', 'crit']
 const ALLOWED_CALLBACK_PARAMS = new Set(['code', 'state', 'session_state', 'iss'])
+// AP-10, aligned with src/app_kit/auth.py: process-local grant cache and a bound
+// on concurrently running provider exchanges, revoked-but-running ones included.
+const EXCHANGE_CACHE_LIMIT = 1024
+const EXCHANGE_FLIGHT_LIMIT = 32
+const EXCHANGE_RESERVE_MS = TARGET_EXPIRY_RESERVE_SECONDS * 1000
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
-
-export class AuthError extends Error {
-  /** Safe public error; upstream messages or tokens must never become exception text. */
-  constructor(message) {
-    super(message)
-    this.name = 'AuthError'
-  }
-}
-
-export class AuthUnavailable extends AuthError {
-  constructor(message) {
-    super(message)
-    this.name = 'AuthUnavailable'
-  }
-}
 
 function sha256Hex(value) {
   return createHash('sha256').update(value, 'utf8').digest('hex')
@@ -213,7 +206,28 @@ export function validateSettings(settings) {
     cookieName,
     idleSeconds,
     absoluteSeconds,
+    exchangeTargets: snapshotTargets(settings.exchangeTargets),
   })
+}
+
+function snapshotTargets(targets) {
+  // AP-10 / ASI-023: copy plain values once so later edits to the caller's
+  // object cannot change a grant. Malformed values are passed through
+  // unchanged for the exchange core's strict start-up check to reject.
+  if (targets === undefined) return Object.freeze(Object.create(null))
+  if (!targets || typeof targets !== 'object' || Array.isArray(targets)) {
+    throw new TypeError('Explicit exchange policy required')
+  }
+  const copy = (value) => (Array.isArray(value) ? Object.freeze([...value]) : value)
+  // Null prototype: an own "__proto__" key stays a key for the core to reject.
+  const snapshot = Object.create(null)
+  for (const [name, policy] of Object.entries(targets)) {
+    const { audience, scopes, extraAudiences, maxLifetimeSeconds } = policy ?? {}
+    snapshot[name] = Object.freeze({
+      audience, scopes: copy(scopes), extraAudiences: copy(extraAudiences), maxLifetimeSeconds,
+    })
+  }
+  return Object.freeze(snapshot)
 }
 
 function decodeSessionKey(encoded) {
@@ -232,6 +246,11 @@ function sleep(ms) {
 }
 
 export class OIDC {
+  // AP-10: request objects this instance authenticated, mapped to the session
+  // digest and login generation only. Never a token: the subject token is read
+  // from the sealed session at exchange time.
+  #sources = new WeakMap()
+
   /**
    * @param {import('./oidc.d.ts').OIDCSettings} settings
    * @param {import('./oidc.d.ts').OIDCOptions} options
@@ -258,6 +277,33 @@ export class OIDC {
     this._cacheUntil = 0
     this._rotationAfter = 0
     this._providerInFlight = null
+    this._exchanged = new Map()
+    this._exchangeFlights = new Map()
+    this._activeExchanges = 0
+    this._exchangeCore = null
+    const targets = this.settings.exchangeTargets
+    if (Object.keys(targets).length > 0) {
+      // Default deny: without configured targets there is no exchange at all.
+      // The core validates the table strictly and throws at start-up (ASI-023).
+      this._exchangeCore = createTargetExchange(
+        {
+          issuer: this.settings.issuer,
+          clientId: this.settings.clientId,
+          clientSecret: this.clientSecret,
+          audience: this.settings.audience,
+        },
+        {
+          targets,
+          // Same discovery and JWKS cache as login, incl. throttled rotation.
+          discover: async () => (await this.#provider(false, false)).config,
+          keys: (header) => this._signingKey(header.kid, false),
+          fetcher: (...args) => this.fetch(...args),
+          now: () => this.clock() * 1000,
+        },
+      )
+    }
+    this._downstreamAudiences = new Set(Object.values(targets).map((t) => t.audience))
+    this._downstreamScopes = new Set(Object.values(targets).flatMap((t) => t.scopes ?? []))
   }
 
   static digest(value) {
@@ -289,72 +335,17 @@ export class OIDC {
     }
   }
 
-  async _boundedJson(url, init = {}, { rejectClientError = false } = {}) {
-    // AP-01/ASI-023: fixed verified issuer endpoints; never follow redirects.
-    const signal = AbortSignal.timeout(8000)
-    let response
-    try {
-      response = await this.fetch(url, {
-        ...init,
-        redirect: 'manual',
-        signal,
-        headers: {
-          'Accept-Encoding': 'identity',
-          ...(init.headers ?? {}),
-        },
-      })
-    } catch {
-      throw new AuthUnavailable('Identity provider unavailable')
-    }
-    if (response.status !== 200) {
-      // Only 400/401 indicate rejected credentials or revoked/rotated tokens;
-      // 429/5xx are transient availability failures and must not log users out.
-      if (rejectClientError && (response.status === 400 || response.status === 401)) {
-        throw new AuthError('Identity provider rejected token request')
-      }
-      throw new AuthUnavailable('Identity provider unavailable')
-    }
-    let bytes
-    try {
-      if (response.body && typeof response.body.getReader === 'function') {
-        const reader = response.body.getReader()
-        const chunks = []
-        let total = 0
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          total += value.byteLength
-          if (total > MAX_JSON_BYTES) {
-            await reader.cancel().catch(() => {})
-            throw new AuthUnavailable('Identity response too large')
-          }
-          chunks.push(value)
-        }
-        bytes = Buffer.concat(chunks, total)
-      } else {
-        const buffer = new Uint8Array(await response.arrayBuffer())
-        if (buffer.byteLength > MAX_JSON_BYTES) {
-          throw new AuthUnavailable('Identity response too large')
-        }
-        bytes = buffer
-      }
-    } catch (error) {
-      if (error instanceof AuthError) throw error
-      throw new AuthUnavailable('Identity provider unavailable')
-    }
-    let parsed
-    try {
-      parsed = JSON.parse(decoder.decode(bytes))
-    } catch {
-      throw new AuthUnavailable('Invalid identity response')
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new AuthUnavailable('Invalid identity response')
-    }
-    return parsed
+  async _boundedJson(url, init = {}, options) {
+    return providerJson(this.fetch, url, init, options)
   }
 
   async provider(force = false) {
+    return this.#provider(force, true)
+  }
+
+  // AP-10: the AP-01 fallback for an existing login must never authorize a
+  // new grant. Share the in-flight network operation, not the fallback policy.
+  async #provider(force, allowStale) {
     if (!force && this._cache !== null && this.clock() < this._cacheUntil) {
       return this._cache
     }
@@ -449,7 +440,7 @@ export class OIDC {
       // During a brief IdP outage after the 300s cache TTL, keep verifying
       // locally valid access tokens with the previously validated JWKS rather
       // than failing every request with 503 (never fall back on forced rotation).
-      if (!force && error instanceof AuthUnavailable && this._cache !== null) {
+      if (allowStale && !force && error instanceof AuthUnavailable && this._cache !== null) {
         return this._cache
       }
       throw error
@@ -484,20 +475,7 @@ export class OIDC {
       ) {
         throw new AuthError('Unsupported signing header')
       }
-      let { keys } = await this.provider()
-      let key = keys.get(header.kid)
-      if (!key) {
-        // Bound forced JWKS refreshes so attacker-chosen kids cannot flood discovery/JWKS.
-        if (this.clock() < this._rotationAfter) {
-          throw new AuthError('Unknown signing key')
-        }
-        this._rotationAfter = this.clock() + 30
-        ;({ keys } = await this.provider(true))
-        key = keys.get(header.kid)
-        if (!key) {
-          throw new AuthError('Unknown signing key')
-        }
-      }
+      const key = await this._signingKey(header.kid)
       const now = this.clock()
       const { payload } = await jwtVerify(token, key, {
         algorithms: ['RS256'],
@@ -573,7 +551,39 @@ export class OIDC {
     }
   }
 
+  async _signingKey(kid, allowStale = true) {
+    // One JWKS cache for login and exchange (AP-10). Bound forced JWKS refreshes
+    // so attacker-chosen kids cannot flood discovery/JWKS.
+    let { keys } = await this.#provider(false, allowStale)
+    let key = keys.get(kid)
+    if (!key) {
+      if (this.clock() < this._rotationAfter) {
+        throw new AuthError('Unknown signing key')
+      }
+      this._rotationAfter = this.clock() + 30
+      ;({ keys } = await this.provider(true))
+      key = keys.get(kid)
+      if (!key) {
+        throw new AuthError('Unknown signing key')
+      }
+    }
+    return key
+  }
+
   identity(accessClaims, displayName) {
+    if (this._exchangeCore) {
+      // ADR-0003: a default mapper must not give the login token a configured
+      // downstream audience or scope; checked on login, refresh and every use.
+      const audiences = Array.isArray(accessClaims.aud) ? accessClaims.aud : [accessClaims.aud]
+      const scopes = accessClaims.scope ?? ''
+      if (
+        typeof scopes !== 'string' ||
+        audiences.some((aud) => this._downstreamAudiences.has(aud)) ||
+        scopes.split(/\s+/).some((scope) => this._downstreamScopes.has(scope))
+      ) {
+        throw new AuthError('Login token contains downstream rights')
+      }
+    }
     const roles = new Set(accessClaims.realm_access?.roles ?? [])
     let admitted = false
     for (const role of this.settings.admissionRoles) {
@@ -728,6 +738,9 @@ export class OIDC {
           nonce: transaction.nonce,
           access_exp: access.exp,
           csrf,
+          // AP-10: binds exchanged grants to this login, not merely to the
+          // subject; every refresh replaces it. Random, no credential.
+          generation: randomToken(),
           session_binding: key,
           scope: this.scope,
           absolute,
@@ -765,6 +778,10 @@ export class OIDC {
   }
 
   async authenticate(request) {
+    // AP-10: a request object is bound only by its latest successful
+    // authentication; a failed or repeated one must not keep an old binding.
+    const bindable = request !== null && (typeof request === 'object' || typeof request === 'function')
+    if (bindable) this.#sources.delete(request)
     const cookies = parseCookies(extractHeader(request, 'cookie'))
     const sid = cookies.get(this.settings.cookieName) ?? ''
     if (!OPAQUE_TOKEN_RE.test(sid)) {
@@ -782,7 +799,10 @@ export class OIDC {
       }
       if (row.revision >= 0) {
         const outcome = await this._authenticateSession(key, row, now)
-        if (outcome.status === 'done') return outcome.result
+        if (outcome.status === 'done') {
+          if (outcome.result && bindable) this.#sources.set(request, outcome.source)
+          return outcome.result
+        }
       }
       if (performance.now() >= deadline) {
         throw new AuthUnavailable('Session update in progress')
@@ -808,6 +828,11 @@ export class OIDC {
         throw new AuthError('Invalid session binding')
       }
       needsRefresh = payload.access_exp < now + 60
+      if (typeof payload.generation !== 'string') {
+        // AP-10: sessions sealed before generations existed get one here; it
+        // becomes usable only through this authentication's CAS update.
+        payload.generation = randomToken()
+      }
     } catch {
       await this.store.deleteSession(this.scope, key, { expectedRevision: expected })
       return { status: 'done', result: null }
@@ -874,7 +899,15 @@ export class OIDC {
     if (!replaced) {
       return needsRefresh ? { status: 'done', result: null } : { status: 'retry' }
     }
-    return { status: 'done', result: { identity: principal, csrf: payload.csrf } }
+    if (needsRefresh) {
+      // AP-10: grants and running exchanges of the old generation are dead now.
+      this._dropExchanges(key, payload.generation)
+    }
+    return {
+      status: 'done',
+      result: { identity: principal, csrf: payload.csrf },
+      source: Object.freeze({ key, generation: payload.generation }),
+    }
   }
 
   async _refreshSession(payload) {
@@ -923,6 +956,9 @@ export class OIDC {
     }
     payload.tokens = tokens
     payload.access_exp = access.exp
+    // AP-10: every authenticated refresh is a new authorization generation,
+    // even if the provider returned an identical token (roles may differ).
+    payload.generation = randomToken()
     return access
   }
 
@@ -946,11 +982,174 @@ export class OIDC {
     const cookies = parseCookies(extractHeader(request, 'cookie'))
     const sid = cookies.get(this.settings.cookieName) ?? ''
     if (sid) {
-      await this.store.deleteSession(this.scope, OIDC.digest(sid))
+      const key = OIDC.digest(sid)
+      // AP-10: revoke before the delete so no exchange resuming meanwhile can
+      // cache a grant, and again after it for one cached just before.
+      this._dropExchanges(key)
+      await this.store.deleteSession(this.scope, key)
+      this._dropExchanges(key)
     }
     return {
       setCookie: deleteCookie(this.settings.cookieName),
     }
+  }
+
+  /**
+   * AP-10 / RFC 8693: a short-lived token of this session for one configured
+   * target. Server-side only, after authenticate() on the same request object.
+   */
+  async exchange(request, target) {
+    if (!this._exchangeCore || typeof target !== 'string' ||
+        !Object.hasOwn(this.settings.exchangeTargets, target)) {
+      // A programming error, not an authorization outcome; no I/O (default deny).
+      throw new TypeError('Exchange target not configured')
+    }
+    const source = this.#source(request)
+    const entry = `${source.key}\0${source.generation}\0${target}`
+    // AP-01/AP-10: the store, not the request snapshot, decides whether this
+    // login generation is still live, before cache use and before any POST.
+    const session = await this._exchangeSession(source)
+    const cached = this._exchanged.get(entry)
+    if (cached && cached.expiresAt > this.clock() * 1000 + EXCHANGE_RESERVE_MS) {
+      return cached.accessToken
+    }
+    let flight = this._exchangeFlights.get(entry)
+    if (!flight) {
+      if (this._activeExchanges >= EXCHANGE_FLIGHT_LIMIT) {
+        // Fail fast instead of queueing behind a global lock (AP-10).
+        throw new AuthUnavailable('Exchange capacity exhausted')
+      }
+      flight = this._startExchange(entry, source, target, session)
+    }
+    const grant = await flight.promise
+    // Each waiter re-reads the store: logout, refresh or expiry while waiting
+    // wins. Then, without a further await, use only the grant this flight
+    // registered, not discarded since, and still above the reserve.
+    await this._exchangeSession(source)
+    if (this._exchanged.get(entry) !== grant ||
+        grant.expiresAt <= this.clock() * 1000 + EXCHANGE_RESERVE_MS) {
+      throw new AuthError('Exchange grant no longer valid')
+    }
+    return grant.accessToken
+  }
+
+  /** After a downstream 401/403: forget exactly this grant, no retry (ADR-0003). */
+  discardExchange(request, target, usedToken) {
+    const source = request && typeof request === 'object' ? this.#sources.get(request) : undefined
+    if (!source || typeof target !== 'string') return
+    const entry = `${source.key}\0${source.generation}\0${target}`
+    const cached = this._exchanged.get(entry)
+    // A late refusal must not evict a newer grant that replaced the used one.
+    if (cached && safeEqualString(cached.accessToken, usedToken)) {
+      this._exchanged.delete(entry)
+    }
+  }
+
+  #source(request) {
+    const source = request && typeof request === 'object' ? this.#sources.get(request) : undefined
+    if (!source) throw new AuthError('No authenticated session')
+    return source
+  }
+
+  _startExchange(entry, source, target, session) {
+    const flight = { key: source.key, generation: source.generation }
+    // Counted until the provider call really ends, even after revocation.
+    this._activeExchanges++
+    this._exchangeFlights.set(entry, flight)
+    const ensureActive = async () => {
+      // Called by the core after discovery before the POST, and after the
+      // verified answer: a logout or refresh meanwhile stops it (AP-10).
+      await this._exchangeSession(source)
+      if (this._exchangeFlights.get(entry) !== flight) {
+        throw new AuthError('Exchange session no longer valid')
+      }
+    }
+    flight.promise = (async () => {
+      try {
+        const result = await this._exchangeCore(
+          target, session.subjectToken, session.subject, ensureActive,
+        )
+        // Re-check synchronously right before caching: the core's last await
+        // may have let a revocation or the clock pass.
+        const now = this.clock() * 1000
+        if (this._exchangeFlights.get(entry) !== flight) {
+          throw new AuthError('Exchange session no longer valid')
+        }
+        if (result.expiresAt <= now + EXCHANGE_RESERVE_MS) {
+          throw new AuthError('Insufficient exchange lifetime')
+        }
+        if (this._exchanged.size >= EXCHANGE_CACHE_LIMIT) {
+          for (const [name, grant] of this._exchanged) {
+            if (grant.expiresAt <= now + EXCHANGE_RESERVE_MS) this._exchanged.delete(name)
+          }
+          if (this._exchanged.size >= EXCHANGE_CACHE_LIMIT) this._exchanged.clear()
+        }
+        const grant = Object.freeze({ accessToken: result.accessToken, expiresAt: result.expiresAt })
+        this._exchanged.set(entry, grant)
+        return grant
+      } finally {
+        // Before any waiter resumes: a failed flight is never reused, and the
+        // next call starts a fresh one (no retry, no cached error).
+        this._activeExchanges--
+        if (this._exchangeFlights.get(entry) === flight) this._exchangeFlights.delete(entry)
+      }
+    })()
+    flight.promise.catch(() => {})
+    return flight
+  }
+
+  _dropExchanges(key, keep = null) {
+    // Forget grants and revoke flights of this session except generation keep.
+    const stale = (name) => {
+      const [entryKey, generation] = name.split('\0')
+      return entryKey === key && generation !== keep
+    }
+    for (const name of [...this._exchanged.keys()].filter(stale)) this._exchanged.delete(name)
+    for (const name of [...this._exchangeFlights.keys()].filter(stale)) {
+      this._exchangeFlights.delete(name)
+    }
+  }
+
+  async _exchangeSession({ key, generation }) {
+    // AP-10: read-only check of this exact login generation; never extends
+    // the session. A refresh claim (negative revision), expiry incl. the sealed
+    // login token, logout, replacement or a newer generation all reject.
+    let row
+    try {
+      row = await this.store.getSession(this.scope, key)
+    } catch {
+      throw new AuthUnavailable('Session store unavailable')
+    }
+    let payload = null
+    try {
+      if (!row || !Number.isSafeInteger(row.revision) || row.revision < 0) {
+        throw new AuthError('Session changed')
+      }
+      payload = await this.unseal(row.payload)
+      // AP-10: unseal is asynchronous. All session fences must still hold
+      // after it completes, including for grants already present in memory.
+      const now = this.clock()
+      if (
+        !Number.isFinite(row.expires) || !Number.isFinite(row.absolute) ||
+        Math.min(row.expires, row.absolute) <= now ||
+        !safeEqualString(payload.session_binding, key) ||
+        payload.scope !== this.scope ||
+        typeof payload.absolute !== 'number' ||
+        payload.absolute <= now ||
+        typeof payload.generation !== 'string' ||
+        !safeEqualString(payload.generation, generation) ||
+        typeof payload.access_exp !== 'number' ||
+        payload.access_exp <= now ||
+        typeof payload.tokens?.access_token !== 'string' ||
+        typeof payload.sub !== 'string'
+      ) {
+        throw new AuthError('Session changed')
+      }
+    } catch {
+      this._dropExchanges(key, typeof payload?.generation === 'string' ? payload.generation : null)
+      throw new AuthError('Exchange session no longer valid')
+    }
+    return { subjectToken: payload.tokens.access_token, subject: payload.sub }
   }
 
   async logoutResponse(request, { csrfToken, expectedCsrf }) {

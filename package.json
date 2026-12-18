@@ -39,6 +39,10 @@
       "types": "./node/oidc.d.ts",
       "default": "./node/oidc.js"
     },
+    "./exchange": {
+      "types": "./node/exchange.d.ts",
+      "default": "./node/exchange.js"
+    },
     "./session-sqlite": {
       "types": "./node/session-sqlite.d.ts",
       "default": "./node/session-sqlite.js"

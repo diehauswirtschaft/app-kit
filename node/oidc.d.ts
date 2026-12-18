@@ -1,3 +1,5 @@
+import type { ExchangePolicy } from './exchange.js';
+
 export class AuthError extends Error {
   constructor(message?: string);
 }
@@ -70,6 +72,11 @@ export interface OIDCSettings {
   cookieName?: string;
   idleSeconds?: number;
   absoluteSeconds?: number;
+  /**
+   * Server-side RFC 8693 targets (AP-10). Default: none, no exchange. Checked
+   * strictly at start-up and copied; later edits to this object have no effect.
+   */
+  exchangeTargets?: Readonly<Record<string, ExchangePolicy>>;
 }
 
 export interface OIDCOptions {
@@ -95,6 +102,7 @@ export function validateSettings(settings: OIDCSettings): Readonly<{
   cookieName: string;
   idleSeconds: number;
   absoluteSeconds: number;
+  exchangeTargets: Readonly<Record<string, ExchangePolicy>>;
 }>;
 
 export class OIDC {
@@ -140,4 +148,12 @@ export class OIDC {
     request: RequestLike,
     options: { csrfToken?: string; expectedCsrf: string },
   ): Promise<Response>;
+  /**
+   * Target token for the request object this instance last authenticated.
+   * Throws TypeError for an unconfigured target, AuthError on rejection and
+   * AuthUnavailable on provider/store failure. Never retried.
+   */
+  exchange(request: RequestLike, target: string): Promise<string>;
+  /** After a downstream 401/403, forget exactly the used grant. */
+  discardExchange(request: RequestLike, target: string, usedToken: string): void;
 }
