@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import secrets
 import time
+from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -19,7 +20,9 @@ from app_kit.auth import OIDC, AuthError, AuthUnavailable, OIDCSettings
 
 
 class Provider:
-    def __init__(self):
+    def __init__(self, client_id="fixture-web"):
+        # AP-10 member-api tests need a dhw-* client for login and exchange alike.
+        self.client_id = client_id
         self.now = [time.time()]
         self.key = RSAKey.generate_key(2048, private=True, parameters={"kid": "runtime-key"})
         self.issuer = "https://identity.example/realms/test"
@@ -49,12 +52,12 @@ class Provider:
             "sub": "synthetic-subject",
             "iat": int(self.now[0]),
             "exp": int(self.now[0]) + 300,
-            "aud": "fixture-web",
+            "aud": self.client_id,
         }
         access = self.token(
             {
                 **base,
-                "azp": "fixture-web",
+                "azp": self.client_id,
                 "typ": "Bearer",
                 "realm_access": {"roles": ["dhw-member-role"]},
                 **self.access_changes,
@@ -88,7 +91,7 @@ class Provider:
                         key: self.issuer + "/" + value
                         for key, value in {
                             "authorization_endpoint": "auth",
-                            "token_endpoint": "token",
+                            "token_endpoint": "protocol/openid-connect/token",
                             "jwks_uri": "keys",
                         }.items()
                     },
@@ -115,7 +118,7 @@ class Provider:
                     "iat": int(self.now[0]),
                     "exp": int(self.now[0]) + 300,
                     "aud": data["audience"][0],
-                    "azp": "fixture-web",
+                    "azp": self.client_id,
                     "typ": "Bearer",
                     "scope": "profile " + data["scope"][0],
                     "realm_access": {"roles": ["dhw-member-role"]},
@@ -148,8 +151,14 @@ class Provider:
 
 
 @pytest.fixture
-def oidc(tmp_path, store_args):
-    provider = Provider()
+def oidc_client_id():
+    """Overridden only by the opt-in AP-10 member-api test."""
+    return "fixture-web"
+
+
+@pytest.fixture
+def oidc(tmp_path, store_args, oidc_client_id):
+    provider = Provider(oidc_client_id)
     client = tmp_path / "client"
     client.write_text(secrets.token_urlsafe(40))
     client.chmod(0o600)
@@ -158,12 +167,17 @@ def oidc(tmp_path, store_args):
     key.chmod(0o600)
     settings = OIDCSettings(
         provider.issuer,
-        "fixture-web",
-        "fixture-web",
+        oidc_client_id,
+        oidc_client_id,
         "https://app.example",
         client,
         key,
         frozenset({"dhw-member-role"}),
+        # Test-only grants for AP-09 and the shared AP-10 comparison fixture.
+        exchange_targets=frozenset({
+            ("dhw-member-api", "directory:read"),
+            ("dhw-building-api", "energy:read"),
+        }),
     )
     return OIDC(
         settings, **store_args, transport=provider.transport, clock=lambda: provider.now[0]
@@ -284,6 +298,8 @@ async def test_code_flow_cookie_opaque_access_roles_encrypted_and_no_replay(oidc
     [
         {"iss": "https://foreign.example"},
         {"aud": "foreign"},
+        {"aud": ["fixture-web", "dhw-member-api"]},
+        {"scope": "openid directory:read"},
         {"azp": "foreign"},
         {"typ": "ID"},
         {"exp": 1},
@@ -501,6 +517,42 @@ async def test_exchange_downstream_token_cached_and_dropped_on_logout(oidc):
     assert auth._exchanged == {}
 
 
+async def test_exchange_renews_at_reserve_before_login_refresh(oidc):
+    auth, provider = oidc
+    provider.now[0] = int(provider.now[0])
+    current, _ = await signed_in_request(auth, provider)
+    target = {"audience": "dhw-member-api", "scope": "directory:read"}
+    provider.exchange_changes = {"exp": provider.now[0] + 61}
+    await auth.exchange(current, **target)
+    await auth.exchange(current, **target)
+    assert len(provider.exchanges) == 1
+    provider.now[0] += 1
+    provider.exchange_changes = {}
+    await auth.exchange(current, **target)
+    assert len(provider.exchanges) == 2
+    assert provider.refreshes == 0
+
+
+async def test_downstream_refusal_discards_only_the_used_grant(oidc):
+    auth, provider = oidc
+    current, _ = await signed_in_request(auth, provider)
+    other, _ = await signed_in_request(auth, provider)
+    directory = {"audience": "dhw-member-api", "scope": "directory:read"}
+    building = {"audience": "dhw-building-api", "scope": "energy:read"}
+    used = await auth.exchange(current, **directory)
+    await auth.exchange(other, **directory)
+    await auth.exchange(current, **building)
+    auth.discard_exchange(current, **directory, used_token=used)
+    await auth.exchange(other, **directory)
+    await auth.exchange(current, **building)
+    assert len(provider.exchanges) == 3
+    provider.now[0] += 1
+    await auth.exchange(current, **directory)
+    auth.discard_exchange(current, **directory, used_token=used)
+    await auth.exchange(current, **directory)
+    assert len(provider.exchanges) == 4
+
+
 async def test_exchange_refusal_is_not_an_outage(oidc):
     auth, provider = oidc
     current, _ = await signed_in_request(auth, provider)
@@ -520,6 +572,7 @@ async def test_exchange_refusal_is_not_an_outage(oidc):
         {"aud": "dhw-building-api"},
         {"sub": "somebody-else"},
         {"scope": "profile members:read"},
+        {"scope": "profile directory:read directory:write"},
         {"azp": "fixture-other"},
         {"typ": "ID"},
     ],
@@ -533,6 +586,30 @@ async def test_exchange_rejects_tokens_that_are_no_exact_downstream_grant(oidc, 
     assert auth._exchanged == {}
 
 
+async def test_login_only_does_not_grant_exchange(oidc):
+    auth, provider = oidc
+    settings = replace(auth.settings, exchange_targets=frozenset())
+    login_only = OIDC(settings, store=auth.store, transport=provider.transport, clock=auth.clock)
+    current, _ = await signed_in_request(login_only, provider)
+    with pytest.raises(ValueError):
+        await login_only.exchange(current, audience="dhw-member-api", scope="directory:read")
+    assert not provider.exchanges
+
+
+@pytest.mark.parametrize("targets", [
+    {("dhw-member-api", "directory:read")},
+    frozenset({("fixture-web", "directory:read")}),
+    frozenset({("account", "directory:read")}),
+    frozenset({("*", "directory:read")}),
+    frozenset({("other-api", "directory:read energy:read")}),
+    frozenset({("other-api",)}),
+])
+async def test_invalid_exchange_configuration_prevents_start(oidc, targets):
+    auth, _ = oidc
+    with pytest.raises(ValueError, match="Invalid exchange"):
+        OIDC(replace(auth.settings, exchange_targets=targets), store=auth.store)
+
+
 async def test_exchange_needs_session_and_explicit_target(oidc):
     auth, provider = oidc
     with pytest.raises(AuthError):
@@ -542,6 +619,10 @@ async def test_exchange_needs_session_and_explicit_target(oidc):
         ("fixture-web", "directory:read"),
         ("account", "directory:read"),
         ("dhw-member-api", "directory read"),
+        ("dhw-member-api", "energy:read"),
+        ("dhw-building-api", "directory:read"),
+        ("dhw-building-api", "energy-top:read"),
+        ("unconfigured-api", "directory:read"),
         ("https://x", "directory:read"),
         ("dhw-member-api", ""),
     ]:
