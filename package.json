@@ -43,6 +43,10 @@
       "types": "./node/exchange.d.ts",
       "default": "./node/exchange.js"
     },
+    "./directory": {
+      "types": "./node/directory.d.ts",
+      "default": "./node/directory.js"
+    },
     "./session-sqlite": {
       "types": "./node/session-sqlite.d.ts",
       "default": "./node/session-sqlite.js"

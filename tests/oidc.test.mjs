@@ -1100,3 +1100,33 @@ test('AP-10 a grant discarded while a waiter re-checks the store is not returned
   assert.equal(reads, 4)
   assert.equal(provider.state.exchanges.length, 1)
 })
+
+test('AP-09 directory client: real login, signed exchange, exact grant discard on 401', async (t) => {
+  const { DirectoryClient, DirectoryRejected } = await import('../node/directory.js')
+  const { provider, auth, session } = await exchangeFixture(t)
+  const { request } = await session()
+  const member = { id: `m_${'A'.repeat(22)}`, given_name: 'Erika', family_name: 'Beispiel' }
+  const seen = []
+  let status = 200
+  const client = new DirectoryClient(auth, {
+    origin: 'https://member-api.internal',
+    fetch: async (url, init) => {
+      seen.push(init.headers.authorization)
+      return Response.json(status === 200 ? { members: [member] } : { error: {} }, {
+        status,
+        headers: { 'cache-control': 'no-store', 'x-request-id': init.headers['x-request-id'] },
+      })
+    },
+  })
+  assert.deepEqual(await client.members(request, { requestId: 'req-1' }), [member])
+  const [grant] = auth._exchanged.values()
+  assert.equal(sameSecret(seen[0], `Bearer ${grant.accessToken}`), true)
+  assert.equal(provider.state.exchanges[0].get('audience'), 'dhw-member-api')
+  status = 401
+  await rejectsWith(client.members(request, { requestId: 'req-2' }), DirectoryRejected)
+  assert.equal(auth._exchanged.size, 0)
+  status = 200
+  await client.members(request, { requestId: 'req-3' })
+  assert.equal(provider.state.exchanges.length, 2)
+  assert.equal(sameSecret(seen[2], seen[0]), false)
+})
