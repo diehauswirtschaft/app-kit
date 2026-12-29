@@ -336,9 +336,9 @@ class OIDC:
             )
             registry.validate(decoded.claims)
             data = decoded.claims
-            for field in ("exp", "iat", "nbf"):
-                if field in data and (
-                    type(data[field]) not in (int, float) or not math.isfinite(data[field])
+            for claim in ("exp", "iat", "nbf"):
+                if claim in data and (
+                    type(data[claim]) not in (int, float) or not math.isfinite(data[claim])
                 ):
                     raise AuthError("Invalid token time")
             if (
