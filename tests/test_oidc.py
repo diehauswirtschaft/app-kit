@@ -4,9 +4,11 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import time
 from dataclasses import replace
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -208,6 +210,7 @@ async def sign_in(auth, provider):
     provider.challenge = query["code_challenge"][0]
     params = "state=" + query["state"][0] + "&code=" + secrets.token_urlsafe(24)
     result = await auth.callback(request("/auth/callback", binding, params))
+    assert result.headers["location"] == "/"
     cookies = result.headers.getlist("set-cookie")
     return (
         next(
@@ -218,6 +221,35 @@ async def sign_in(auth, provider):
         params,
         binding,
     )
+
+
+async def test_login_return_is_local_and_bound_to_the_consumed_state(oidc, monkeypatch):
+    auth, provider = oidc
+    cases = json.loads(Path(__file__).with_name("login-return.json").read_text())
+    for value in [*cases["invalid"], "/" + "a" * 2048]:
+        with pytest.raises(AuthError, match="^Invalid login return path$"):
+            await auth.login(request(), return_to=value)
+
+    for path in [*cases["valid"], "/" + "a" * 2047]:
+        start = await auth.login(request(), return_to=path)
+        query = parse_qs(urlsplit(start.headers["location"]).query)
+        assert query["redirect_uri"] == ["https://app.example/auth/callback"]
+        if path != "/":
+            assert all(path not in values for values in query.values())
+            assert path not in start.headers["set-cookie"]
+        provider.nonce = query["nonce"][0]
+        provider.challenge = query["code_challenge"][0]
+        binding = start.headers["set-cookie"].split(";")[0]
+        params = "state=" + query["state"][0] + "&code=" + secrets.token_urlsafe(24)
+        result = await auth.callback(request("/auth/callback", binding, params))
+        assert result.status_code == 303 and result.headers["location"] == path
+        with pytest.raises(AuthError):
+            await auth.callback(request("/auth/callback", binding, params))
+
+    # A previous release could have left a login in flight during deployment.
+    seal = auth.seal
+    monkeypatch.setattr(auth, "seal", lambda data: seal({k: v for k, v in data.items() if k != "return_to"}))
+    await sign_in(auth, provider)
 
 
 async def test_mixed_public_jwks_uses_signature_key_not_encryption_key(oidc):

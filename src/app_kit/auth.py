@@ -126,6 +126,21 @@ class OIDCSettings:
                 raise ValueError("Invalid exchange target")
 
 
+def _return_path(value: str) -> str:
+    # AP-01: a local page path, never a URL. Reject ambiguous browser/proxy
+    # normalization instead of decoding, repairing or forwarding user input.
+    if (
+        not isinstance(value, str)
+        or len(value) > 2048
+        or not re.fullmatch(r"/[A-Za-z0-9._~/-]*", value)
+        or "//" in value
+        or any(part in (".", "..") for part in value.split("/"))
+        or value.split("/", 2)[1] == "auth"
+    ):
+        raise AuthError("Invalid login return path")
+    return value
+
+
 class OIDC:
     def __init__(
         self, settings: OIDCSettings, engine=None, *, store: SessionStore | None = None,
@@ -394,13 +409,17 @@ class OIDC:
             picture_url=erp_picture_url(access.get("picture")),
         )
 
-    async def login(self, request: Request):
+    async def login(self, request: Request, *, return_to: str = "/"):
+        path = _return_path(return_to)
         config, _ = await self.provider()
         state, binding, verifier, nonce = (secrets.token_urlsafe(32) for _ in range(4))
         now = self.clock()
         login_state = LoginState(
             now + 300,
-            self.seal({"binding": self.digest(binding), "verifier": verifier, "nonce": nonce}),
+            self.seal({
+                "binding": self.digest(binding), "verifier": verifier, "nonce": nonce,
+                "return_to": path,
+            }),
         )
         if not await self.store.put_login(
             self.scope, self.digest(state), login_state, now=now, limit=1000
@@ -450,6 +469,9 @@ class OIDC:
             transaction["binding"], self.digest(request.cookies.get("__Host-dhw-login", ""))
         ):
             raise AuthError("Login binding mismatch")
+        # AP-01: only the consumed transaction chooses the destination. Logins
+        # started before this optional field existed still land on the home page.
+        path = _return_path(transaction.get("return_to", "/"))
         config, _ = await self.provider()
         try:
             async with self.client() as client:
@@ -504,7 +526,7 @@ class OIDC:
             )
             if not await self.store.put_session(self.scope, key, session, now=now, limit=1000):
                 raise AuthUnavailable("Session capacity exhausted")
-            response = RedirectResponse("/", status_code=303)
+            response = RedirectResponse(path, status_code=303)
             response.set_cookie(
                 self.settings.cookie_name,
                 sid,

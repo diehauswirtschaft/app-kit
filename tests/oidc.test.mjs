@@ -263,11 +263,44 @@ async function signIn(auth, provider) {
   const bindingCookie = login.setCookie.split(';')[0]
   const callbackPath = `/auth/callback?state=${authUrl.searchParams.get('state')}&code=${randomBytes(18).toString('base64url')}`
   const result = await auth.callback(makeRequest(callbackPath, { cookie: bindingCookie }))
+  assert.equal(result.redirectTo, '/')
   const sessionCookie = result.setCookies
     .find((item) => item.startsWith(`${auth.settings.cookieName}=`))
     .split(';')[0]
   return { sessionCookie, callbackPath, bindingCookie, csrf: result.csrf }
 }
+
+test('login return is local and bound to the consumed state', async (t) => {
+  const provider = await createProvider()
+  const fx = makeFixture(provider)
+  t.after(fx.cleanup)
+  const { auth } = fx
+  const cases = JSON.parse(readFileSync(new URL('./login-return.json', import.meta.url), 'utf8'))
+  for (const returnTo of [...cases.invalid, '/' + 'a'.repeat(2048)]) {
+    await assert.rejects(auth.login({ returnTo }), { message: 'Invalid login return path' })
+  }
+  for (const returnTo of [...cases.valid, '/' + 'a'.repeat(2047)]) {
+    const start = await auth.loginResponse({ returnTo })
+    const query = new URL(start.headers.get('location')).searchParams
+    assert.equal(query.get('redirect_uri'), 'https://app.example/auth/callback')
+    if (returnTo !== '/') {
+      assert.ok(![...query.values()].includes(returnTo))
+      assert.ok(!start.headers.get('set-cookie').includes(returnTo))
+    }
+    provider.state.nonce = query.get('nonce')
+    provider.state.challenge = query.get('code_challenge')
+    const cookie = start.headers.get('set-cookie').split(';')[0]
+    const url = `/auth/callback?state=${query.get('state')}&code=${randomBytes(18).toString('base64url')}`
+    const result = await auth.callbackResponse(makeRequest(url, { cookie }))
+    assert.equal(result.status, 303)
+    assert.equal(result.headers.get('location'), returnTo)
+    await assert.rejects(auth.callback(makeRequest(url, { cookie })), AuthError)
+  }
+  // Pre-upgrade logins lack the optional field.
+  const seal = auth.seal.bind(auth)
+  auth.seal = ({ returnTo, ...rest }) => seal(rest)
+  await signIn(auth, provider)
+})
 
 test('full code flow: opaque cookie, access-token roles only, encrypted store, no replay', async (t) => {
   const provider = await createProvider()

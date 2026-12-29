@@ -129,8 +129,8 @@ export class OIDC {
   ): Promise<Record<string, unknown>>;
   identity(accessClaims: Record<string, unknown>, displayName: unknown): Identity;
 
-  login(): Promise<{ location: string; setCookie: string }>;
-  loginResponse(): Promise<Response>;
+  login(options?: { returnTo?: string }): Promise<{ location: string; setCookie: string }>;
+  loginResponse(options?: { returnTo?: string }): Promise<Response>;
   callback(request: RequestLike): Promise<{
     identity: Identity;
     csrf: string;

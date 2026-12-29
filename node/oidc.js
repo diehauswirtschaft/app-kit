@@ -49,6 +49,18 @@ function safeEqualString(a, b) {
   return timingSafeEqual(digestA, digestB) && a.length === b.length
 }
 
+// AP-01: accept a local page path, never a URL. Reject ambiguous browser/proxy
+// normalization instead of decoding, repairing or forwarding user input.
+function returnPath(value) {
+  if (typeof value !== 'string' || value.length > 2048 || !value.startsWith('/') ||
+      /[^A-Za-z0-9._~/-]/.test(value) || value.includes('//') ||
+      value.split('/').some(part => part === '.' || part === '..') ||
+      value.split('/', 2)[1] === 'auth') {
+    throw new AuthError('Invalid login return path')
+  }
+  return value
+}
+
 function randomToken() {
   return randomBytes(32).toString('base64url')
 }
@@ -605,7 +617,8 @@ export class OIDC {
     })
   }
 
-  async login() {
+  async login({ returnTo = '/' } = {}) {
+    const path = returnPath(returnTo)
     const { config } = await this.provider()
     const state = randomToken()
     const binding = randomToken()
@@ -618,6 +631,7 @@ export class OIDC {
         binding: OIDC.digest(binding),
         verifier,
         nonce,
+        returnTo: path,
       }),
     }
     const stored = await this.store.putLogin(
@@ -645,8 +659,8 @@ export class OIDC {
     }
   }
 
-  async loginResponse() {
-    const { location, setCookie } = await this.login()
+  async loginResponse(options) {
+    const { location, setCookie } = await this.login(options)
     return new Response(null, {
       status: 303,
       headers: {
@@ -688,6 +702,8 @@ export class OIDC {
     if (!safeEqualString(transaction.binding, OIDC.digest(loginCookie))) {
       throw new AuthError('Login binding mismatch')
     }
+    // AP-01: ignore browser input. Only pre-upgrade transactions lack the path.
+    const redirectTo = returnPath(Object.hasOwn(transaction, 'returnTo') ? transaction.returnTo : '/')
     const { config } = await this.provider()
     try {
       const form = new URLSearchParams({
@@ -756,7 +772,7 @@ export class OIDC {
       return {
         identity: principal,
         csrf,
-        redirectTo: '/',
+        redirectTo,
         setCookies: [
           serializeCookie(this.settings.cookieName, sid, { maxAge: this.settings.absoluteSeconds }),
           deleteCookie('__Host-dhw-login'),

@@ -321,6 +321,32 @@ Sitzungskennung in einem Cookie, das an den Host der App gebunden ist. Die App
 stellt ihren eigenen `SessionStore` bereit und prüft die Berechtigungen für ihre
 Routen. Weder der Python- noch der Node-Baustein schreibt eine Datenbank vor.
 
+### Nach der Anmeldung zur angeforderten Seite zurückkehren
+
+Ohne Angabe bleibt das Ziel `/`. Für einen geschützten Seitenaufruf kann die App
+beim Start der Anmeldung einen **lokalen Seitenpfad** festlegen:
+
+```python
+return await auth.login(request, return_to="/geschuetzt")
+```
+
+```js
+return auth.loginResponse({ returnTo: '/geschuetzt' })
+```
+
+Auch `auth.login({ returnTo })` in Node akzeptiert diese Option. Der Pfad bleibt
+im verschlüsselten, einmalig verwendbaren Login-Zustand auf dem Server. Der
+OIDC-Callback bleibt unverändert. Erst nach erfolgreicher Anmeldung antwortet
+der Callback mit HTTP 303 und dem gespeicherten Pfad.
+
+Die App wählt das Ziel aus ihren erlaubten Seiten und prüft beim erneuten GET
+alle Rechte. Keine ungeprüften `next`-Parameter übernehmen. Erlaubt sind bis zu
+2048 ASCII-Zeichen: ein führender `/`, weitere Pfadsegmente mit Buchstaben,
+Ziffern, `-`, `_`, `.`, `~` und optional ein abschließender `/`. Ausgeschlossen
+sind `//`, die Segmente `.` und `..`, der Bereich `/auth`, Prozentkodierung,
+Query und Fragment. Ungültige Ziele ergeben `AuthError`. Datenabrufe und
+Schreibaktionen bei fehlender Sitzung nicht automatisch umleiten.
+
 ### Python-Backend
 
 ```python
