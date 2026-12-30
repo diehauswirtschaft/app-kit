@@ -1,0 +1,9 @@
+{
+  "valid": ["/", "/geschuetzt", "/protokolle/abc123/versionen/2", "/teil-1/X_2.~3/"],
+  "invalid": [
+    null, false, 1, [], {}, "", "relativ", "https://other.example/", "//other.example",
+    "/\\other.example", "/%2Fother.example", "/a/%252e%252e", "/a//b", "/./b", "/a/..",
+    "/a/../b", "/auth", "/auth/login", "/auth/callback", "/a?next=/b", "/a#b", "/ü",
+    "/a b", "/a\u0000", "/a\r\nLocation: /b", "/a\n", "/a\t"
+  ]
+}

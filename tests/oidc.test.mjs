@@ -85,6 +85,8 @@ async function createProvider() {
 
   const state = {
     now: Math.floor(Date.now() / 1000),
+    // AP-10 member-api tests need a dhw-* client for login and exchange alike.
+    clientId: 'fixture-web',
     issuer: 'https://identity.example/realms/test',
     privateKey,
     publicJwk,
@@ -98,6 +100,13 @@ async function createProvider() {
     jwksKeys: null,
     onRefreshEntered: null,
     pauseRefresh: null,
+    // AP-10 token exchange: recorded forms, response lifetime and an optional
+    // async hook (gate) before the answer.
+    exchanges: [],
+    exchangeSeconds: 240,
+    exchangeStatus: 200,
+    exchangeChanges: {},
+    onExchange: null,
   }
 
   async function sign(claims, { key = state.privateKey, kid = state.publicJwk.kid, alg = 'RS256' } = {}) {
@@ -115,11 +124,11 @@ async function createProvider() {
       sub: 'synthetic-subject',
       iat: Math.floor(state.now),
       exp: Math.floor(state.now) + 300,
-      aud: 'fixture-web',
+      aud: state.clientId,
     }
     const access = await sign({
       ...base,
-      azp: 'fixture-web',
+      azp: state.clientId,
       typ: 'Bearer',
       realm_access: { roles: ['dhw-member-role'] },
       ...state.accessChanges,
@@ -149,7 +158,8 @@ async function createProvider() {
       return Response.json({
         issuer: state.issuer,
         authorization_endpoint: `${state.issuer}/auth`,
-        token_endpoint: `${state.issuer}/token`,
+        // The exchange core pins Keycloak's exact token endpoint (AP-10).
+        token_endpoint: `${state.issuer}/protocol/openid-connect/token`,
         jwks_uri: `${state.issuer}/keys`,
       })
     }
@@ -160,6 +170,25 @@ async function createProvider() {
     }
     if (parsed.pathname.endsWith('/token')) {
       const params = new URLSearchParams(String(init.body ?? ''))
+      if (params.get('grant_type') === 'urn:ietf:params:oauth:grant-type:token-exchange') {
+        state.exchanges.push(params)
+        if (state.onExchange) await state.onExchange(params)
+        if (state.exchangeStatus !== 200) {
+          return Response.json({ error: 'invalid_request' }, { status: state.exchangeStatus })
+        }
+        const now = Math.floor(state.now)
+        return Response.json({
+          access_token: await sign({
+            iss: state.issuer, sub: 'synthetic-subject', iat: now, exp: now + state.exchangeSeconds,
+            aud: params.get('audience'), azp: state.clientId, typ: 'Bearer',
+            scope: params.get('scope'), jti: randomBytes(9).toString('base64url'),
+            ...state.exchangeChanges,
+          }),
+          token_type: 'Bearer',
+          issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+          expires_in: state.exchangeSeconds,
+        })
+      }
       if (params.get('grant_type') === 'refresh_token') {
         state.refreshes++
         if (state.onRefreshEntered) state.onRefreshEntered()
@@ -186,7 +215,7 @@ async function createProvider() {
   return { state, sign, fetch, rotateKey }
 }
 
-function makeFixture(provider, store = new MemorySessionStore()) {
+function makeFixture(provider, store = new MemorySessionStore(), extraSettings = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'app-kit-oidc-'))
   const clientSecretFile = join(dir, 'client-secret')
   const sessionKeyFile = join(dir, 'session-key')
@@ -197,12 +226,13 @@ function makeFixture(provider, store = new MemorySessionStore()) {
 
   const settings = {
     issuer: provider.state.issuer,
-    clientId: 'fixture-web',
-    audience: 'fixture-web',
+    clientId: provider.state.clientId,
+    audience: provider.state.clientId,
     origin: 'https://app.example',
     clientSecretFile,
     sessionKeyFile,
     admissionRoles: ['dhw-member-role'],
+    ...extraSettings,
   }
   const auth = new OIDC(settings, {
     store,
@@ -233,11 +263,44 @@ async function signIn(auth, provider) {
   const bindingCookie = login.setCookie.split(';')[0]
   const callbackPath = `/auth/callback?state=${authUrl.searchParams.get('state')}&code=${randomBytes(18).toString('base64url')}`
   const result = await auth.callback(makeRequest(callbackPath, { cookie: bindingCookie }))
+  assert.equal(result.redirectTo, '/')
   const sessionCookie = result.setCookies
     .find((item) => item.startsWith(`${auth.settings.cookieName}=`))
     .split(';')[0]
   return { sessionCookie, callbackPath, bindingCookie, csrf: result.csrf }
 }
+
+test('login return is local and bound to the consumed state', async (t) => {
+  const provider = await createProvider()
+  const fx = makeFixture(provider)
+  t.after(fx.cleanup)
+  const { auth } = fx
+  const cases = JSON.parse(readFileSync(new URL('./login-return.json', import.meta.url), 'utf8'))
+  for (const returnTo of [...cases.invalid, '/' + 'a'.repeat(2048)]) {
+    await assert.rejects(auth.login({ returnTo }), { message: 'Invalid login return path' })
+  }
+  for (const returnTo of [...cases.valid, '/' + 'a'.repeat(2047)]) {
+    const start = await auth.loginResponse({ returnTo })
+    const query = new URL(start.headers.get('location')).searchParams
+    assert.equal(query.get('redirect_uri'), 'https://app.example/auth/callback')
+    if (returnTo !== '/') {
+      assert.ok(![...query.values()].includes(returnTo))
+      assert.ok(!start.headers.get('set-cookie').includes(returnTo))
+    }
+    provider.state.nonce = query.get('nonce')
+    provider.state.challenge = query.get('code_challenge')
+    const cookie = start.headers.get('set-cookie').split(';')[0]
+    const url = `/auth/callback?state=${query.get('state')}&code=${randomBytes(18).toString('base64url')}`
+    const result = await auth.callbackResponse(makeRequest(url, { cookie }))
+    assert.equal(result.status, 303)
+    assert.equal(result.headers.get('location'), returnTo)
+    await assert.rejects(auth.callback(makeRequest(url, { cookie })), AuthError)
+  }
+  // Pre-upgrade logins lack the optional field.
+  const seal = auth.seal.bind(auth)
+  auth.seal = ({ returnTo, ...rest }) => seal(rest)
+  await signIn(auth, provider)
+})
 
 test('full code flow: opaque cookie, access-token roles only, encrypted store, no replay', async (t) => {
   const provider = await createProvider()
@@ -690,3 +753,474 @@ test('Keycloak 1-client template enforces AP-01 defaults and d.ts exports match 
   assert.equal(template.protocolMappers[0].config['id.token.claim'], 'false')
   assert.ok(!('secret' in template))
 })
+
+// --- AP-10: session adapter for the RFC 8693 core ------------------------------
+
+const EXCHANGE_TARGETS = {
+  directory: {
+    audience: 'dhw-member-api', scopes: ['directory:read'],
+    extraAudiences: ['account'], maxLifetimeSeconds: 900,
+  },
+  building: {
+    audience: 'dhw-building-api', scopes: ['energy:read'],
+    extraAudiences: ['account'], maxLifetimeSeconds: 900,
+  },
+}
+
+/** Equality that never prints either credential on failure (ASI-006). */
+function sameSecret(a, b) {
+  return typeof a === 'string' && typeof b === 'string' && a.length === b.length &&
+    createHash('sha256').update(a).digest().equals(createHash('sha256').update(b).digest())
+}
+
+function within(promise, ms = 2000) {
+  let timer
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('gate timeout')), ms)
+  })
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
+}
+
+/** Holds every exchange answer until opened; `entered` resolves on the first POST. */
+function holdExchanges(provider) {
+  let enter
+  let open
+  const entered = new Promise((resolve) => { enter = resolve })
+  const released = new Promise((resolve) => { open = resolve })
+  provider.state.onExchange = async () => {
+    enter()
+    await within(released)
+  }
+  return { entered: () => within(entered), open }
+}
+
+async function rejectsWith(promise, kind) {
+  let caught
+  try {
+    await promise
+  } catch (error) {
+    caught = error
+  }
+  assert.equal(caught instanceof kind, true, `expected ${kind.name}`)
+  return caught
+}
+
+async function exchangeFixture(t, extra = {}, clientId = undefined) {
+  const provider = await createProvider()
+  provider.state.now = Math.floor(provider.state.now)
+  if (clientId) provider.state.clientId = clientId
+  const fx = makeFixture(provider, new MemorySessionStore(), { exchangeTargets: EXCHANGE_TARGETS, ...extra })
+  t.after(fx.cleanup)
+  async function session() {
+    const login = await signIn(fx.auth, provider)
+    const request = makeRequest('/', { cookie: login.sessionCookie })
+    assert.ok(await fx.auth.authenticate(request))
+    return { ...login, request }
+  }
+  return { provider, fx, auth: fx.auth, session }
+}
+
+test('AP-10 default deny, strict start-up policy and unknown targets', async (t) => {
+  const provider = await createProvider()
+  const plain = makeFixture(provider)
+  t.after(plain.cleanup)
+  const { sessionCookie } = await signIn(plain.auth, provider)
+  const request = makeRequest('/', { cookie: sessionCookie })
+  assert.ok(await plain.auth.authenticate(request))
+  await rejectsWith(plain.auth.exchange(request, 'directory'), TypeError)
+
+  const bad = [
+    { directory: { ...EXCHANGE_TARGETS.directory, audience: 'fixture-web' } },
+    { directory: { ...EXCHANGE_TARGETS.directory, scopes: ['directory:read', 'directory:write'] } },
+    { directory: EXCHANGE_TARGETS.directory, copy: EXCHANGE_TARGETS.directory },
+    JSON.parse('{"__proto__": {"audience": "dhw-member-api", "scopes": ["directory:read"],' +
+      ' "extraAudiences": [], "maxLifetimeSeconds": 300}}'),
+    [],
+  ]
+  for (const exchangeTargets of bad) {
+    assert.throws(() => new OIDC({ ...plain.settings, exchangeTargets }, {
+      store: new MemorySessionStore(), fetch: provider.fetch, clock: () => provider.state.now,
+    }), TypeError)
+  }
+
+  // Edits to the caller's policy after start have no effect (snapshot).
+  const mutable = structuredClone(EXCHANGE_TARGETS)
+  const { auth, provider: p2, fx } = await exchangeFixture(t, { exchangeTargets: mutable })
+  mutable.directory.audience = 'dhw-building-api'
+  mutable.directory.scopes[0] = 'energy:read'
+  mutable.extra = { ...EXCHANGE_TARGETS.building }
+  const { request: current } = await (async () => {
+    const login = await signIn(auth, p2)
+    const r = makeRequest('/', { cookie: login.sessionCookie })
+    assert.ok(await auth.authenticate(r))
+    return { request: r }
+  })()
+  for (const target of ['extra', 'unknown', '__proto__', 'toString', 'constructor']) {
+    await rejectsWith(auth.exchange(current, target), TypeError)
+  }
+  assert.equal(p2.state.exchanges.length, 0)
+  await auth.exchange(current, 'directory')
+  assert.equal(p2.state.exchanges[0].get('audience'), 'dhw-member-api')
+  assert.equal(p2.state.exchanges[0].get('scope'), 'directory:read')
+  assert.equal(fx.settings.exchangeTargets, mutable)
+})
+
+test('AP-10 exchange needs the request object this instance authenticated', async (t) => {
+  const { provider, fx, auth, session } = await exchangeFixture(t)
+  const { sessionCookie, request } = await session()
+  // Never authenticated, or authenticated by another instance: no binding.
+  await rejectsWith(auth.exchange(makeRequest('/', { cookie: sessionCookie }), 'directory'), AuthError)
+  const other = new OIDC(fx.settings, {
+    store: fx.store, fetch: provider.fetch, clock: () => provider.state.now,
+  })
+  const foreign = makeRequest('/', { cookie: sessionCookie })
+  assert.ok(await other.authenticate(foreign))
+  await rejectsWith(auth.exchange(foreign, 'directory'), AuthError)
+  await rejectsWith(auth.exchange(null, 'directory'), AuthError)
+  assert.equal(provider.state.exchanges.length, 0)
+  // A later failed authenticate() on the same object removes its binding.
+  const stale = makeRequest('/', { cookie: sessionCookie })
+  assert.ok(await auth.authenticate(stale))
+  provider.state.now += auth.settings.idleSeconds + 1
+  assert.equal(await auth.authenticate(stale), null)
+  provider.state.now -= auth.settings.idleSeconds + 1
+  await rejectsWith(auth.exchange(stale, 'directory'), AuthError)
+  // The subject token is the sealed login token; nothing is put on the request.
+  const token = await auth.exchange(request, 'directory')
+  const form = provider.state.exchanges.at(-1)
+  assert.equal(form.get('client_id'), 'fixture-web')
+  assert.equal(Object.keys(request).length, 0)
+  assert.equal(typeof token, 'string')
+})
+
+test('AP-10 login token carrying a configured target audience or scope is refused', async (t) => {
+  for (const change of [{ aud: ['fixture-web', 'dhw-member-api'] }, { scope: 'openid energy:read' }]) {
+    const { provider, auth } = await exchangeFixture(t)
+    provider.state.accessChanges = change
+    await rejectsWith(signIn(auth, provider), AuthError)
+    // A pure login configuration is unchanged by this rule.
+    const plain = makeFixture(provider)
+    t.after(plain.cleanup)
+    await signIn(plain.auth, provider)
+  }
+})
+
+test('AP-10 grants are separate per session and target and cached per generation', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  const one = await session()
+  const two = await session()
+  const a = await auth.exchange(one.request, 'directory')
+  const b = await auth.exchange(two.request, 'directory')
+  const c = await auth.exchange(one.request, 'building')
+  assert.equal(provider.state.exchanges.length, 3)
+  assert.equal(sameSecret(a, b) || sameSecret(a, c), false)
+  assert.equal(sameSecret(await auth.exchange(one.request, 'directory'), a), true)
+  assert.equal(provider.state.exchanges.length, 3)
+})
+
+test('AP-10 concurrent requests of one session share one exchange', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  const { sessionCookie, request } = await session()
+  const second = makeRequest('/', { cookie: sessionCookie })
+  assert.ok(await auth.authenticate(second))
+  const gate = holdExchanges(provider)
+  const first = auth.exchange(request, 'directory')
+  const other = auth.exchange(second, 'directory')
+  await gate.entered()
+  gate.open()
+  const [x, y] = await within(Promise.all([first, other]))
+  assert.equal(sameSecret(x, y), true)
+  assert.equal(provider.state.exchanges.length, 1)
+})
+
+test('AP-10 idle touch keeps the generation; exchange never extends the session', async (t) => {
+  const { provider, fx, auth, session } = await exchangeFixture(t)
+  const { sessionCookie, request } = await session()
+  const token = await auth.exchange(request, 'directory')
+  provider.state.now += 10
+  const touched = makeRequest('/', { cookie: sessionCookie })
+  assert.ok(await auth.authenticate(touched))
+  const key = OIDC.digest(sessionCookie.split('=', 2)[1])
+  const before = await fx.store.getSession(auth.scope, key)
+  provider.state.now += 10
+  assert.equal(sameSecret(await auth.exchange(request, 'directory'), token), true)
+  assert.equal(sameSecret(await auth.exchange(touched, 'directory'), token), true)
+  assert.equal(provider.state.exchanges.length, 1)
+  const after = await fx.store.getSession(auth.scope, key)
+  assert.equal(after.expires, before.expires)
+  assert.equal(after.revision, before.revision)
+})
+
+test('AP-10 61 s left is a cache hit, 60 s means a new exchange', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  const { request } = await session()
+  await auth.exchange(request, 'directory')
+  provider.state.now += 240 - 61
+  await auth.exchange(request, 'directory')
+  assert.equal(provider.state.exchanges.length, 1)
+  provider.state.now += 1
+  await auth.exchange(request, 'directory')
+  assert.equal(provider.state.exchanges.length, 2)
+})
+
+test('AP-10 refresh is a new generation, even with an identical access token', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  const t0 = provider.state.now
+  // Fixed iat/exp: the refresh returns a byte-identical access token.
+  provider.state.accessChanges = { iat: t0, exp: t0 + 300 }
+  const { sessionCookie, request } = await session()
+  const old = await auth.exchange(request, 'directory')
+  provider.state.now += 241
+  const refreshed = makeRequest('/', { cookie: sessionCookie })
+  assert.ok(await auth.authenticate(refreshed))
+  assert.equal(provider.state.refreshes, 1)
+  await rejectsWith(auth.exchange(request, 'directory'), AuthError)
+  const fresh = await auth.exchange(refreshed, 'directory')
+  assert.equal(sameSecret(fresh, old), false)
+  assert.equal(provider.state.exchanges.length, 2)
+  assert.equal(auth._exchanged.size, 1)
+})
+
+test('AP-10 logout while an exchange is pending discards the late answer', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  const { sessionCookie, request, csrf } = await session()
+  const gate = holdExchanges(provider)
+  const pending = auth.exchange(request, 'directory')
+  await gate.entered()
+  const logout = makeRequest('/auth/logout', {
+    cookie: sessionCookie, headers: { origin: 'https://app.example' },
+  })
+  await auth.logout(logout, { csrfToken: csrf, expectedCsrf: csrf })
+  gate.open()
+  await rejectsWith(within(pending), AuthError)
+  assert.equal(auth._exchanged.size, 0)
+  assert.equal(auth._exchangeFlights.size, 0)
+  assert.equal(auth._activeExchanges, 0)
+})
+
+test('AP-10 no POST for a refresh claim, an expired login token or a store outage', async (t) => {
+  const { provider, fx, auth, session } = await exchangeFixture(t)
+  const { sessionCookie, request } = await session()
+  const key = OIDC.digest(sessionCookie.split('=', 2)[1])
+  const row = await fx.store.getSession(auth.scope, key)
+  await fx.store.replaceSession(auth.scope, key, row.revision, { ...row, revision: -(row.revision + 1) })
+  await rejectsWith(auth.exchange(request, 'directory'), AuthError)
+  await fx.store.replaceSession(auth.scope, key, -(row.revision + 1), row)
+  // Idle-valid session, but its sealed login access token has expired.
+  provider.state.now += 301
+  await rejectsWith(auth.exchange(request, 'directory'), AuthError)
+  provider.state.now -= 301
+  const read = fx.store.getSession
+  fx.store.getSession = async () => { throw new Error('store detail') }
+  const error = await rejectsWith(auth.exchange(request, 'directory'), AuthUnavailable)
+  assert.equal(error.message.includes('store detail'), false)
+  fx.store.getSession = read
+  assert.equal(provider.state.exchanges.length, 0)
+})
+
+test('AP-10 expired discovery cannot authorize a new POST or resolve a stale signing key', async (t) => {
+  for (const phase of ['discovery', 'verification']) {
+    const { provider, auth, session } = await exchangeFixture(t)
+    const { request } = await session()
+    const expire = () => {
+      auth._cacheUntil = 0
+      auth.fetch = async (url, init) => String(url).endsWith('/token')
+        ? provider.fetch(url, init) : new Response(null, { status: 503 })
+    }
+    if (phase === 'discovery') expire()
+    else provider.state.onExchange = expire
+    await rejectsWith(auth.exchange(request, 'directory'), AuthUnavailable)
+    assert.equal(provider.state.exchanges.length, phase === 'discovery' ? 0 : 1)
+    assert.equal(auth._exchanged.size, 0)
+  }
+})
+
+test('AP-10 expiry during unseal stops even a cache hit', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t, { idleSeconds: 60 })
+  const { request } = await session()
+  await auth.exchange(request, 'directory')
+  const unseal = auth.unseal.bind(auth)
+  auth.unseal = async (row) => {
+    const data = await unseal(row)
+    provider.state.now += 60
+    return data
+  }
+  await rejectsWith(auth.exchange(request, 'directory'), AuthError)
+  assert.equal(provider.state.exchanges.length, 1)
+})
+
+test('AP-10 revoked but unfinished exchanges still count against the 32-flight limit', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  // The provider fixture shares PKCE state, so complete logins before fanning out.
+  const sessions = []
+  for (let i = 0; i < 33; i++) sessions.push(await session())
+  const full = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  provider.state.onExchange = () => {
+    if (provider.state.exchanges.length === 32) full.resolve()
+    return within(release.promise)
+  }
+  const pending = Promise.allSettled(sessions.slice(0, 32).map(({ request }) =>
+    auth.exchange(request, 'directory')))
+  const overflow = sessions[32].request
+  try {
+    await within(full.promise)
+    const { sessionCookie, csrf } = sessions[0]
+    const logout = makeRequest('/auth/logout', {
+      cookie: sessionCookie, headers: { origin: 'https://app.example' },
+    })
+    await auth.logout(logout, { csrfToken: csrf, expectedCsrf: csrf })
+    await rejectsWith(auth.exchange(overflow, 'directory'), AuthUnavailable)
+    assert.equal(provider.state.exchanges.length, 32)
+  } finally {
+    release.resolve()
+  }
+  const results = await within(pending)
+  assert.equal(results[0].status, 'rejected')
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 31)
+  assert.equal(typeof await auth.exchange(overflow, 'directory'), 'string')
+  assert.equal(provider.state.exchanges.length, 33)
+})
+
+test('AP-10 failures clean up and the next call starts afresh, without retry', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  const { request } = await session()
+  provider.state.exchangeStatus = 503
+  await rejectsWith(auth.exchange(request, 'directory'), AuthUnavailable)
+  provider.state.exchangeStatus = 400
+  const refused = await rejectsWith(auth.exchange(request, 'directory'), AuthError)
+  assert.equal(refused instanceof AuthUnavailable, false)
+  assert.equal(provider.state.exchanges.length, 2)
+  assert.equal(auth._exchangeFlights.size, 0)
+  assert.equal(auth._activeExchanges, 0)
+  assert.equal(auth._exchanged.size, 0)
+  provider.state.exchangeStatus = 200
+  assert.equal(typeof await auth.exchange(request, 'directory'), 'string')
+  assert.equal(provider.state.exchanges.length, 3)
+})
+
+test('AP-10 discardExchange drops exactly the used grant, also when late', async (t) => {
+  const { provider, auth, session } = await exchangeFixture(t)
+  const { request } = await session()
+  const first = await auth.exchange(request, 'directory')
+  auth.discardExchange(request, 'directory', 'some-other-token')
+  auth.discardExchange(request, 'building', first)
+  assert.equal(sameSecret(await auth.exchange(request, 'directory'), first), true)
+  auth.discardExchange(request, 'directory', first)
+  const second = await auth.exchange(request, 'directory')
+  assert.equal(provider.state.exchanges.length, 2)
+  // A late 401 for the old token must not evict the newer grant.
+  auth.discardExchange(request, 'directory', first)
+  assert.equal(sameSecret(await auth.exchange(request, 'directory'), second), true)
+  assert.equal(provider.state.exchanges.length, 2)
+})
+
+test('AP-10 a grant discarded while a waiter re-checks the store is not returned', async (t) => {
+  const { provider, fx, auth, session } = await exchangeFixture(t)
+  const { request } = await session()
+  const read = fx.store.getSession.bind(fx.store)
+  let reads = 0
+  fx.store.getSession = async (...args) => {
+    const row = await read(...args)
+    // Reads: pre-check, before POST, after answer, then the waiter's final one.
+    if (++reads === 4) {
+      const [grant] = auth._exchanged.values()
+      auth.discardExchange(request, 'directory', grant.accessToken)
+    }
+    return row
+  }
+  await rejectsWith(auth.exchange(request, 'directory'), AuthError)
+  assert.equal(reads, 4)
+  assert.equal(provider.state.exchanges.length, 1)
+})
+
+test('AP-09 directory client: real login, signed exchange, exact grant discard on 401', async (t) => {
+  const { DirectoryClient, DirectoryRejected } = await import('../node/directory.js')
+  const { provider, auth, session } = await exchangeFixture(t)
+  const { request } = await session()
+  const member = { id: `m_${'A'.repeat(22)}`, given_name: 'Erika', family_name: 'Beispiel' }
+  const seen = []
+  let status = 200
+  const client = new DirectoryClient(auth, {
+    origin: 'https://member-api.internal',
+    fetch: async (url, init) => {
+      seen.push(init.headers.authorization)
+      return Response.json(status === 200 ? { members: [member] } : { error: {} }, {
+        status,
+        headers: { 'cache-control': 'no-store', 'x-request-id': init.headers['x-request-id'] },
+      })
+    },
+  })
+  assert.deepEqual(await client.members(request, { requestId: 'req-1' }), [member])
+  const [grant] = auth._exchanged.values()
+  assert.equal(sameSecret(seen[0], `Bearer ${grant.accessToken}`), true)
+  assert.equal(provider.state.exchanges[0].get('audience'), 'dhw-member-api')
+  status = 401
+  await rejectsWith(client.members(request, { requestId: 'req-2' }), DirectoryRejected)
+  assert.equal(auth._exchanged.size, 0)
+  status = 200
+  await client.members(request, { requestId: 'req-3' })
+  assert.equal(provider.state.exchanges.length, 2)
+  assert.equal(sameSecret(seen[2], seen[0]), false)
+})
+
+// AP-10: only an explicit opt-in may load code from a second checkout.
+if (process.env.AP10_MEMBER_API) {
+  test('AP-10 directory client against the real compiled member-api', async (t) => {
+    const { memberApi, injectFetch } = await import('./ap10-member-api.mjs')
+    const { DirectoryClient, DirectoryRejected } = await import('../node/directory.js')
+    const origin = 'https://member-api.internal'
+    // A dhw-* client for login and exchange alike; the API's allowlist is
+    // configured independently, never derived from token claims.
+    const { provider, auth, session } = await exchangeFixture(t, {}, 'dhw-test-app')
+    const config = { publicJwk: provider.state.publicJwk, issuer: provider.state.issuer }
+    const allowed = await memberApi({ ...config, clients: ['dhw-test-app'] })
+    t.after(() => allowed.close())
+    const foreign = await memberApi({ ...config, clients: ['dhw-other-app'] })
+    t.after(() => foreign.close())
+    let calls = 0
+    const counted = (api) => {
+      const fetch = injectFetch(api, origin)
+      return (url, init) => {
+        calls++
+        return fetch(url, init)
+      }
+    }
+    const client = new DirectoryClient(auth, { origin, fetch: counted(allowed) })
+    provider.state.exchangeChanges = { realm_access: { roles: ['dhw-member-role'] } }
+
+    const member = await session()
+    const members = await client.members(member.request, { requestId: 'req-members' })
+    assert.deepEqual(members.map(({ given_name: g, family_name: f }) => `${g} ${f}`),
+      ['Erika Beispiel', 'Erika Beispiel'])
+    assert.notEqual(members[0].id, members[1].id)
+    const groups = await client.groups(member.request, { requestId: 'req-groups' })
+    assert.equal(groups.length, 6)
+    // Committee rule: the group role counts, even without the member role.
+    const committee = await client.groupMembers(member.request, 'ag-haus', { requestId: 'req-ag' })
+    assert.equal(committee.length, 2)
+    assert.equal(committee.filter((m) => members.some((x) => x.id === m.id)).length, 1)
+    assert.equal(provider.state.exchanges.length, 1)
+    assert.equal(calls, 3)
+
+    // No member role in the grant: API 403, exactly that grant dropped, no retry.
+    provider.state.exchangeChanges = { realm_access: { roles: [] } }
+    const outsider = await session()
+    const denied = await rejectsWith(client.members(outsider.request, { requestId: 'req-403' }),
+      DirectoryRejected)
+    assert.equal(denied.status, 403)
+    assert.equal(calls, 4)
+    assert.equal(auth._exchanged.size, 1)
+
+    // Client not allowlisted by that API: 401 drops only the member's grant.
+    const other = new DirectoryClient(auth, { origin, fetch: counted(foreign) })
+    const error = await rejectsWith(other.members(member.request, { requestId: 'req-401' }),
+      DirectoryRejected)
+    assert.equal(error.status, 401)
+    assert.equal(calls, 5)
+    assert.equal(auth._exchanged.size, 0)
+    provider.state.exchangeChanges = { realm_access: { roles: ['dhw-member-role'] } }
+    await client.members(member.request, { requestId: 'req-again' })
+    assert.equal(provider.state.exchanges.length, 3)
+  })
+}

@@ -321,6 +321,32 @@ Sitzungskennung in einem Cookie, das an den Host der App gebunden ist. Die App
 stellt ihren eigenen `SessionStore` bereit und prüft die Berechtigungen für ihre
 Routen. Weder der Python- noch der Node-Baustein schreibt eine Datenbank vor.
 
+### Nach der Anmeldung zur angeforderten Seite zurückkehren
+
+Ohne Angabe bleibt das Ziel `/`. Für einen geschützten Seitenaufruf kann die App
+beim Start der Anmeldung einen **lokalen Seitenpfad** festlegen:
+
+```python
+return await auth.login(request, return_to="/geschuetzt")
+```
+
+```js
+return auth.loginResponse({ returnTo: '/geschuetzt' })
+```
+
+Auch `auth.login({ returnTo })` in Node akzeptiert diese Option. Der Pfad bleibt
+im verschlüsselten, einmalig verwendbaren Login-Zustand auf dem Server. Der
+OIDC-Callback bleibt unverändert. Erst nach erfolgreicher Anmeldung antwortet
+der Callback mit HTTP 303 und dem gespeicherten Pfad.
+
+Die App wählt das Ziel aus ihren erlaubten Seiten und prüft beim erneuten GET
+alle Rechte. Keine ungeprüften `next`-Parameter übernehmen. Erlaubt sind bis zu
+2048 ASCII-Zeichen: ein führender `/`, weitere Pfadsegmente mit Buchstaben,
+Ziffern, `-`, `_`, `.`, `~` und optional ein abschließender `/`. Ausgeschlossen
+sind `//`, die Segmente `.` und `..`, der Bereich `/auth`, Prozentkodierung,
+Query und Fragment. Ungültige Ziele ergeben `AuthError`. Datenabrufe und
+Schreibaktionen bei fehlender Sitzung nicht automatisch umleiten.
+
 ### Python-Backend
 
 ```python
@@ -328,6 +354,87 @@ from app_kit.auth import OIDC
 
 auth = OIDC(settings, store=session_store)
 ```
+
+Ohne konfigurierte Ziele ist nur Anmeldung möglich. Für Token Exchange nach
+RFC 8693 konfigurierst du nach Freigabe je Ziel ein festes Paar aus Audience und
+Scope. Das Beispiel zeigt das Mitgliederverzeichnis. Der lokale Eintrag ersetzt
+weder die Freigabe in Keycloak noch die Prüfung durch den Dienst.
+
+```python
+from dataclasses import replace
+
+# Einmal beim Start im Servercode, keine Werte aus dem Browser.
+directory = ("dhw-member-api", "directory:read")
+settings = replace(settings, exchange_targets=frozenset({directory}))
+auth = OIDC(settings, store=session_store)
+
+# Im geschützten Handler erst die Sitzung und die fachliche Aktion prüfen.
+user = await auth.authenticate(request)
+if user is None:
+    raise PermissionError("Anmeldung erforderlich")
+require_editor_access(user)  # fachliche Prüfung der App
+token = await auth.exchange(request, audience=directory[0], scope=directory[1])
+```
+
+Verwende dieselbe OIDC-Instanz und denselben ASGI-Request wie bei `authenticate()`.
+Verschiedene Starlette-Wrapper desselben ASGI-Scopes sind möglich. Die Bindung im
+Request enthält weder den Login-Token noch die Benutzerkennung. Der Adapter liest
+beide aus der verschlüsselten Sitzung. Der getauschte Token bleibt auf dem Server:
+nicht in der Session, nicht im Cookie, nicht in der Antwort. `exchange()` prüft Signatur, die eigene App als `azp`,
+dieselbe Person, die Ziel-Audience (zusätzlich nur `account`) und genau einen
+Fach-Scope nach dem Schema `ressource:aktion`. Weitere Fach-Scopes werden
+abgewiesen, auch wenn sie der App unbekannt sind. OIDC-Scopes wie `profile`
+bleiben möglich. Audience und Scope müssen aus festem Servercode kommen.
+
+Die Laufzeit beträgt höchstens 900 Sekunden. Für den Sitzungscache gilt die frühere
+Frist aus `exp` und `expires_in` ab Anfragebeginn. Bei höchstens 60 Sekunden
+Restzeit ist ein neuer Tausch nötig. Pro OIDC-Instanz teilen sich gleichzeitige
+Anfragen derselben Sitzung, Login-Generation, Audience und desselben Scopes einen
+Tausch. Ein Refresh beginnt eine neue Generation, die normale Verlängerung der
+Inaktivitätsfrist nicht. Der Tausch selbst verlängert die Sitzung nicht.
+Abmeldung oder Refresh machen alte Ergebnisse unbrauchbar. Andere Prozesse
+prüfen den gemeinsamen Sitzungsspeicher, teilen aber keine Zieltoken im Speicher.
+
+Der Adapter begrenzt den Austausch auf 5 Sekunden, 64 KiB Antwort und 32 laufende
+Tauschvorgänge pro Instanz. Verweigert Keycloak den Tausch, wirft der Adapter
+`AuthError`, bei Ausfall oder Überlastung `AuthUnavailable` (Unterklasse von
+`AuthError`, zuerst behandeln). Bei 401 oder 403 **der Fach-API** ruft der
+Fachclient `auth.discard_exchange(request, audience=directory[0], scope=directory[1],
+used_token=token)` auf. Keine automatische Wiederholung und kein Logout.
+
+In Keycloak braucht der Client dafür Standard Token Exchange
+und den Ziel-Scope als **Optional** Client Scope (Einrichtung beim jeweiligen
+Fachdienst, z. B. `scripts/keycloak-member-api.sh` in dhw-start).
+
+#### Verzeichnisclient für Python (lokaler Entwurf)
+
+Wenn die App das Verzeichnis nutzen darf, übernimmt der Fachclient den Tausch
+und den API-Aufruf. Verwende ihn **statt** `auth.exchange()` im Handler.
+Konfiguriere `origin` einmal beim Start aus der freigegebenen Serverkonfiguration.
+Das folgende Beispiel setzt die OIDC-Einstellungen von oben voraus.
+
+```python
+from app_kit.directory import DirectoryClient
+
+# Beim Start: kein Pfad, keine Query, kein abschließender Schrägstrich.
+directory_client = DirectoryClient(auth, origin="https://member-api.internal")
+
+# Im Handler nach authenticate() und fachlicher Berechtigungsprüfung:
+members = await directory_client.members(request, request_id=request_id)
+```
+
+`groups()` liest den Gremienkatalog. `group_members(request, key, request_id=...)`
+liefert die Personen eines Gremiums. Alle drei Aufrufe brauchen die durchgereichte
+Request-ID. Sie liefern unveränderliche Tupel und behalten die Sortierung des Dienstes.
+Verwende `Member.id` statt des Namens, um gleichnamige Personen zu unterscheiden.
+Die Kennung gilt nur für die aufrufende App und ist kein Berechtigungsnachweis.
+
+`DirectoryRejected.status` enthält 400, 401, 403 oder 404. Bei 401/403 verwirft der
+Client den verwendeten Zieltoken selbst. Ein Ausfall oder eine fehlerhafte Antwort
+führt zu `DirectoryUnavailable`, nicht zu einer leeren Liste. Die Fehler der Anmeldung
+und des Tauschs bleiben unverändert. Der Fachclient begrenzt den GET auf 10 Sekunden
+und 4 MiB. Er speichert keine Listen. Daraus folgt keine Freigabe zur Weitergabe
+an den Browser.
 
 ### Node-/SvelteKit-Backend
 
@@ -356,6 +463,72 @@ Verbinde die Routen und den Server-Hook so:
 | `/auth/callback` | `auth.callbackResponse(request)` |
 | `hooks.server.ts` | `auth.authenticate(request)` |
 | `POST /auth/logout` | `auth.logoutResponse(request, { csrfToken, expectedCsrf })` |
+
+#### Optionaler Token Exchange im Node-Backend (AP-10)
+
+Ohne `exchangeTargets` bleibt es bei der Anmeldung. Für einen freigegebenen
+Dienst ergänzt du in den OIDC-Einstellungen eine feste Zieltabelle. Beispiel:
+
+```ts
+const exchangeTargets = {
+  directory: {
+    audience: 'dhw-member-api',
+    scopes: ['directory:read'],
+    extraAudiences: ['account'],
+    maxLifetimeSeconds: 900,
+  },
+} as const;
+```
+
+Übergib `exchangeTargets` beim Start im ersten Argument von `new OIDC(...)`.
+Verwende im Fachclient **dieselbe OIDC-Instanz und dasselbe Request-Objekt**
+wie bei `authenticate()`. Der Hook kann die Anmeldung bereits geprüft haben.
+Der Zielname ist eine Konstante im Servercode, kein Parameter aus dem Browser.
+
+```ts
+// Nur serverseitig, nach erfolgreicher Anmeldung und fachlicher Prüfung der App.
+const token = await auth.exchange(request, 'directory');
+// readDirectory ist hier der feste serverseitige Fachaufruf der App.
+const response = await readDirectory(token);
+if (response.status === 401 || response.status === 403) {
+  auth.discardExchange(request, 'directory', token);
+}
+```
+
+Ein unbekanntes Ziel ist ein Konfigurationsfehler (`TypeError`). Für Sitzungsbindung,
+Fristen, Fehler und das Verbot automatischer Wiederholungen gelten dieselben Regeln
+wie bei Python. Der Node-Exchange verwendet `client_secret_post`, Python HTTP Basic.
+Beide erwarten den exakten Keycloak-Endpunkt `<issuer>/protocol/openid-connect/token`.
+Der Login-Access-Token darf weder eine konfigurierte Ziel-Audience noch einen
+konfigurierten Fach-Scope enthalten. Das gilt auch für bestehende Sitzungen.
+
+`@diehauswirtschaft/app-kit/exchange` ist der niedrigere Baustein für Backends mit
+eigener Sitzungsverwaltung. `createTargetExchange` übernimmt **nicht** die Anmeldung,
+Sitzungsprüfung, Zusammenführung paralleler Aufrufe oder Speicherung der Zieltoken.
+Die Uhr und `expiresAt` dieses Bausteins verwenden Millisekunden, `OIDC.clock`
+verwendet Sekunden. Für neue Apps den OIDC-Adapter verwenden.
+
+#### Verzeichnisclient für Node (lokaler Entwurf)
+
+Mit dem obigen Ziel `directory` übernimmt der Fachclient sowohl den Tausch als
+auch die Verwerfung bei 401/403. Rufe `auth.exchange()` dafür nicht zusätzlich
+auf. Verwende den Client nur im Servercode, nicht in einer Svelte-Komponente.
+
+```ts
+import { DirectoryClient } from '@diehauswirtschaft/app-kit/directory';
+
+// Einmal beim Start, mit der freigegebenen HTTPS-Origin aus der Serverkonfiguration.
+const directory = new DirectoryClient(auth, { origin: 'https://member-api.internal' });
+
+// Erst nach erfolgreichem authenticate(request) und fachlicher Berechtigungsprüfung.
+const members = await directory.members(request, { requestId });
+```
+
+`groups(request, { requestId })` liest den Katalog, `groupMembers(request, key,
+{ requestId })` ein Gremium. Alle Methoden liefern unveränderliche Arrays. Wie
+in Python gibt es keinen Listen-Cache, keine automatische Wiederholung und keine
+Freigabe der Liste für den Browser. Behandle `DirectoryRejected.status` getrennt
+von `DirectoryUnavailable`. Eine nicht erreichbare Liste ist keine leere Liste.
 
 Die [Anleitung zum Sitzungsspeicher](docs/session-storage-migration.md) erklärt,
 welche Operationen atomar sein müssen und wie du SQLite oder PostgreSQL

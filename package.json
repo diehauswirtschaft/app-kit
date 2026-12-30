@@ -39,6 +39,14 @@
       "types": "./node/oidc.d.ts",
       "default": "./node/oidc.js"
     },
+    "./exchange": {
+      "types": "./node/exchange.d.ts",
+      "default": "./node/exchange.js"
+    },
+    "./directory": {
+      "types": "./node/directory.d.ts",
+      "default": "./node/directory.js"
+    },
     "./session-sqlite": {
       "types": "./node/session-sqlite.d.ts",
       "default": "./node/session-sqlite.js"
@@ -56,7 +64,7 @@
     "./vue/AppHeader.vue": "./vue/AppHeader.vue"
   },
   "dependencies": {
-    "jose": "^6.3.0"
+    "jose": "^6.3.1"
   },
   "peerDependencies": {
     "svelte": "^5.0.0",
